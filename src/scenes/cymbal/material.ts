@@ -50,6 +50,10 @@ export interface StudioPanel {
   /** Linear colour */
   color: number;
   intensity: number;
+  /** 0 = evenly lit, 1 = bright in the middle and fading to nothing at its edges */
+  core?: number;
+  /** Extra softness of the panel edges, in tangent units */
+  feather?: number;
 }
 
 export interface StudioLighting {
@@ -74,8 +78,11 @@ export interface CymbalMaterial {
   setSurface(surface: SurfaceParams): void;
   /** `radius` and `bellRadius` in metres, `hammerDepth` in metres at relative depth 1 */
   setDimensions(radius: number, bellRadius: number, hammerDepth: number): void;
-  /** `studioGain` scales every light; `hammerRelief` exaggerates hammer-mark slopes (1 = physical) */
-  setLook(studioGain: number, hammerRelief: number): void;
+  /**
+   * `studioGain` scales every light; `hammerRelief` exaggerates hammer-mark slopes (1 = physical);
+   * `tonalBands` is the contrast between neighbouring rings of the lathing (0 = even)
+   */
+  setLook(studioGain: number, hammerRelief: number, tonalBands: number): void;
 }
 
 /**
@@ -159,10 +166,15 @@ function createStudio(studio: StudioLighting): (dir: Vec3Node, blur: FloatNode) 
       const inv = float(1.0).div(max(facing, float(0.05)));
       const x = dot(dir, vec3(u.x, u.y, u.z)).mul(inv);
       const y = dot(dir, vec3(v.x, v.y, v.z)).mul(inv);
-      const window = softBox(x, panel.halfWidth, blur)
-        .mul(softBox(y, panel.halfHeight, blur))
+      const edge = blur.add(panel.feather ?? 0);
+      const window = softBox(x, panel.halfWidth, edge)
+        .mul(softBox(y, panel.halfHeight, edge))
         .mul(smoothstep(0.0, 0.1, facing));
-      radiance = radiance.add(vec3(color.r, color.g, color.b).mul(window));
+      // A real softbox is hotter in front of its lamp
+      const nx = x.div(panel.halfWidth);
+      const ny = y.div(panel.halfHeight);
+      const hotspot = mix(float(1.0), exp2(nx.mul(nx).add(ny.mul(ny)).mul(-2.5)), panel.core ?? 0);
+      radiance = radiance.add(vec3(color.r, color.g, color.b).mul(window).mul(hotspot));
     }
     return radiance;
   };
@@ -198,8 +210,8 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
   /** radius, bell radius, hammer depth */
   const uDimensions = uniform(new THREE.Vector3(0.23, 0.05, 0.0002));
 
-  /** studio gain, hammer relief */
-  const uLook = uniform(new THREE.Vector2(1, 1));
+  /** studio gain, hammer relief, tonal band strength */
+  const uLook = uniform(new THREE.Vector3(1, 1, 1));
 
   const studioRadiance = createStudio(options.studio);
   const studio = (dir: Vec3Node, blur: FloatNode): Vec3Node => studioRadiance(dir, blur).mul(uLook.x);
@@ -254,7 +266,7 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
         .mul(0.5)
         .add(0.6);
       const amplitude = slope.mul(bite);
-      const visible = smoothstep(0.1, 0.28, pixel.div(pitch)).oneMinus();
+      const visible = smoothstep(0.04, 0.14, pixel.div(pitch)).oneMinus();
       return {
         slope: amplitude.mul(sin(phase.mul(TWO_PI))).mul(visible),
         // Variance of the sine slope that the pixel can no longer resolve
@@ -265,6 +277,37 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
     const fineTrain = grooveTrain(grooves.x, grooves.y, feed.mul(1.6));
     const waveTrain = grooveTrain(grooves.z, grooves.w, feed.mul(0.7));
     const grooveSlope = fineTrain.slope.add(waveTrain.slope).mul(lathed);
+
+    // Tonal bands: the tool cuts deeper or shallower over a few millimetres, so rings of the bow
+    // are a little rougher or smoother than their neighbours. Unlike single grooves these read
+    // from any distance, and they are what makes lathed bronze look turned rather than sprayed.
+    const fineBands = smoothstep(0.25, 0.6, pixel.mul(1100.0)).oneMinus();
+    const bands = valueNoise(vec2(r.mul(70.0), 3.0))
+      .mul(0.45)
+      .add(valueNoise(vec2(r.mul(260.0), 9.0)).mul(0.35))
+      .add(
+        valueNoise(vec2(r.mul(1100.0), 5.0))
+          .mul(0.2)
+          .mul(fineBands)
+      )
+      .add(fineBands.oneMinus().mul(0.1))
+      .sub(0.5)
+      .mul(saturate(grooves.y.mul(6.0)))
+      .mul(uLook.z)
+      .toVar();
+
+    // Occlusion the shape casts on itself: the bell wall over the bow next to it, the mounting
+    // hole, and the hollow of the bell seen from below
+    const bellR = max(uDimensions.y, float(1e-3));
+    const hasBell = step(2e-3, uDimensions.y);
+    const beside = exp2(max(r.sub(bellR), float(0.0)).div(bellR.mul(0.22)).negate());
+    const inside = smoothstep(bellR.mul(0.7), bellR.mul(1.05), r).oneMinus();
+    const hole = exp2(max(r.sub(0.00635), float(0.0)).div(0.004).negate());
+    const occlusion = float(1.0)
+      .sub(beside.mul(step(bellR, r)).mul(isTop).mul(hasBell).mul(0.3))
+      .sub(inside.mul(isTop.oneMinus()).mul(hasBell).mul(0.45))
+      .mul(hole.mul(0.6).oneMinus())
+      .toVar();
     const hiddenVariance = fineTrain.hidden.add(waveTrain.hidden).mul(lathed);
 
     // --- Shading frame in world space
@@ -288,7 +331,10 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
       .toVar();
     const tarnish = mix(float(1.0), mottle.mul(0.55).add(0.7), uRoughness.w);
     const f0 = uF0.mul(tarnish);
-    const alphaGroove = sqrt(saturate(uRoughness.x.mul(uRoughness.x).add(aaKernel))).toVar();
+    const bandRough = bands.mul(1.4).add(1.0);
+    const alphaGroove = sqrt(
+      saturate(uRoughness.x.mul(uRoughness.x).mul(bandRough).mul(bandRough).add(aaKernel))
+    ).toVar();
     const alphaRadial = sqrt(
       saturate(uRoughness.y.mul(uRoughness.y).add(hiddenVariance.mul(2.0)).add(aaKernel))
     ).toVar();
@@ -296,10 +342,16 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
     let metalLight: Vec3Node = vec3(0.0);
     for (let i = 0; i < TAP_OFFSETS.length; i++) {
       const tapN = normalize(N.add(B.mul(alphaRadial.mul(TAP_OFFSETS[i]!))));
-      metalLight = metalLight.add(studio(reflect(V.negate(), tapN), panelBlur).mul(TAP_WEIGHTS[i]!));
+      // Each tap stands for a span of the lobe: blur the lights by that span, or a narrow light
+      // shows up as one ghost per tap
+      const tapBlur = panelBlur.add(alphaRadial.mul(TAP_SPANS[i]! * 0.5));
+      metalLight = metalLight.add(studio(reflect(V.negate(), tapN), tapBlur).mul(TAP_WEIGHTS[i]!));
     }
     const metalRoughness = sqrt(alphaGroove.add(alphaRadial).mul(0.5));
-    const metal = metalLight.mul(envBrdf(f0, metalRoughness, noV));
+    const metal = metalLight
+      .mul(envBrdf(f0, metalRoughness, noV))
+      .mul(bands.mul(-0.5).add(1.0))
+      .mul(occlusion);
 
     // --- Oxide scale left by the oven: dark, rough, mottled brown to blue-black
     const scaleTone = valueNoise(p.xz.mul(11.0));
@@ -313,7 +365,7 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
     const scaleSpecular = studio(reflect(V.negate(), N), alphaRaw.mul(1.1).add(0.015)).mul(
       envBrdf(uF0.mul(0.045).add(0.02), sqrt(alphaRaw), noV)
     );
-    const scale = scaleDiffuse.add(scaleSpecular);
+    const scale = scaleDiffuse.add(scaleSpecular).mul(occlusion);
 
     return mix(scale, metal, lathed);
   })();
@@ -341,8 +393,8 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
     setDimensions(radius, bellRadius, hammerDepth) {
       uDimensions.value.set(radius, bellRadius, hammerDepth);
     },
-    setLook(studioGain, hammerRelief) {
-      uLook.value.set(studioGain, hammerRelief);
+    setLook(studioGain, hammerRelief, tonalBands) {
+      uLook.value.set(studioGain, hammerRelief, tonalBands);
     },
   };
 }

@@ -25,6 +25,7 @@ import type { Engine } from '@core/Engine';
 import type { FrameContext, SceneController } from '@core/Types';
 import * as THREE from 'three/webgpu';
 import { CymbalVoice } from '../audio/CymbalVoice';
+import { type Backdrop, createBackdrop } from './cymbal/backdrop';
 import { createCymbalGeometry } from './cymbal/geometry';
 import { HammerBake } from './cymbal/hammerBake';
 import { type CymbalMaterial, createCymbalMaterial } from './cymbal/material';
@@ -66,6 +67,7 @@ export class CymbalScene implements SceneController {
   private unsubscribeClick: (() => void) | null = null;
   /** Sway after a strike: tilt axis in the horizontal plane, peak angle and time since the hit */
   private readonly swayAxis = new THREE.Vector3(1, 0, 0);
+  private backdrop: Backdrop | null = null;
   private frameShiftX = 0;
   private frameShiftY = 0;
   private swayAngle = 0;
@@ -103,7 +105,11 @@ export class CymbalScene implements SceneController {
       hammerTexel: this.hammerBake.texel,
       studio: SCENE_CONFIG.studio,
     });
-    this.surface.setLook(SCENE_CONFIG.studio.gain, SCENE_CONFIG.cymbal.hammerRelief);
+    this.surface.setLook(
+      SCENE_CONFIG.studio.gain,
+      SCENE_CONFIG.cymbal.hammerRelief,
+      SCENE_CONFIG.cymbal.tonalBands
+    );
     this.applySurface();
     this.bakeHammering();
 
@@ -118,7 +124,8 @@ export class CymbalScene implements SceneController {
     this.unsubscribe = this.store.onChange.add((spec, previous) => this.handleChange(spec, previous));
 
     this.backend.defaultPostProfile.blend(SCENE_CONFIG.postProfile, 1);
-    this.backend.scene.background = new THREE.Color(SCENE_CONFIG.palette.background);
+    this.backdrop = createBackdrop(SCENE_CONFIG.backdrop);
+    this.backend.scene.backgroundNode = this.backdrop.node;
     this.backend.scene.add(this.root);
 
     this.setupCamera();
@@ -244,6 +251,12 @@ export class CymbalScene implements SceneController {
         cssWidth,
         cssHeight
       );
+    // The glow of the backdrop stays behind the cymbal
+    this.backdrop?.setFrame(
+      0.5 + this.frameShiftX / cssWidth,
+      0.5 + this.frameShiftY / cssHeight,
+      cssWidth / cssHeight
+    );
     this.backend.resetTemporalHistory();
   }
 
@@ -330,14 +343,19 @@ export class CymbalScene implements SceneController {
       const look = {
         studioGain: SCENE_CONFIG.studio.gain as number,
         hammerRelief: SCENE_CONFIG.cymbal.hammerRelief as number,
+        tonalBands: SCENE_CONFIG.cymbal.tonalBands as number,
       };
       gui.sceneLooks.cymbal = look;
-      const applyLook = (): void => this.surface?.setLook(look.studioGain, look.hammerRelief);
+      const applyLook = (): void =>
+        this.surface?.setLook(look.studioGain, look.hammerRelief, look.tonalBands);
       lookFolder
         .addBinding(look, 'studioGain', { label: 'Studio Gain', min: 0, max: 4, step: 0.01 })
         .on('change', applyLook);
       lookFolder
         .addBinding(look, 'hammerRelief', { label: 'Hammer Relief', min: 0, max: 3, step: 0.01 })
+        .on('change', applyLook);
+      lookFolder
+        .addBinding(look, 'tonalBands', { label: 'Tonal Bands', min: 0, max: 2, step: 0.01 })
         .on('change', applyLook);
     }
 
@@ -371,6 +389,7 @@ export class CymbalScene implements SceneController {
     this.hammerBake = null;
     this.backend.scene.remove(this.root);
     this.root.clear();
-    this.backend.scene.background = null;
+    this.backend.scene.backgroundNode = null;
+    this.backdrop = null;
   }
 }

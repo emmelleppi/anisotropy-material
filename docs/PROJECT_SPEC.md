@@ -83,6 +83,7 @@ Ha sostituito tutte le texture ereditate. Come è realizzato:
 - **Ossido**: dove il tornio non è passato (zone grezze, fondo delle fossette profonde) resta la crosta scura.
 - **Luce**: studio di softbox analitici valutato lungo 9 direzioni attraverso i solchi; niente environment map né LUT.
 - **Viste**: `?view=hero|top|bell|edge|profile|under`, in raggi del piatto.
+- **Passata di look (dopo il primo deploy)**: lo shading risultava piatto. Ora la luce chiave è una striscia stretta con centro caldo e bordi sfumati (`core`, `feather`), l'ambiente è più scuro, e il metallo ha bande tonali concentriche (`tonalBands`) e auto-occlusione analitica attorno a campana e foro. Dietro il piatto c'è un alone scuro (`src/scenes/cymbal/backdrop.ts`) al posto del nero pieno. Confronto in `docs/screenshots/look-before-after.jpg`.
 
 **Lega** — cambia il colore F0: più stagno, metallo più pallido e meno rosso.
 

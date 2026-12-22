@@ -2,6 +2,12 @@
 
 Stato del branch `webgpu-migration` al commit `3999184`, catturati in Chrome headless (WebGPU).
 
+## Passata di look: prima (sinistra) e dopo (destra)
+
+![Prima e dopo](look-before-after.jpg)
+
+Gli screenshot qui sotto sono precedenti a questa passata.
+
 ## Riassunti
 
 ![UI](sheet-ui.jpg)

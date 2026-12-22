@@ -6,8 +6,11 @@ import type { PostProfileConfig } from '@core/Types';
  * or optimizations unless the user explicitly asks for an aesthetic change.
  */
 export const SCENE_CONFIG = {
-  palette: {
-    background: 0x000000,
+  /** Dim pool of light on the wall behind the cymbal */
+  backdrop: {
+    centre: 0x16130f,
+    edge: 0x020202,
+    radius: 0.85,
   },
   /** Metres: the cymbal is modelled at real size */
   camera: {
@@ -33,23 +36,44 @@ export const SCENE_CONFIG = {
   /** Softboxes of the analytic studio; directions point from the cymbal to each panel */
   studio: {
     panels: [
-      // Large overhead key, slightly behind the cymbal: draws the radial streak on the bow
+      // Key: a tall strip above and behind, hot in the middle. Across the grooves it stretches
+      // into the bright radial streak of the bow; everywhere else the bronze falls into shadow
       {
-        direction: [0.15, 1, -0.45],
-        halfWidth: 0.55,
-        halfHeight: 0.32,
-        color: 0xfff1e0,
-        intensity: 1.7,
+        direction: [0.06, 0.8, -0.62],
+        halfWidth: 0.2,
+        halfHeight: 0.6,
+        color: 0xfff0dc,
+        intensity: 3.8,
+        core: 0.8,
+        feather: 0.22,
       },
-      // Narrow strip from the left for a rim line on bell and edge
-      { direction: [-1, 0.45, 0.2], halfWidth: 0.07, halfHeight: 0.7, color: 0xfff6ea, intensity: 2.2 },
-      // Broad front fill
-      { direction: [0.6, 0.5, 1], halfWidth: 0.45, halfHeight: 0.45, color: 0xffffff, intensity: 0.45 },
+      // Slightly cooler strip from the left: a second, fainter streak and a rim line on bell and edge
+      {
+        direction: [-1, 0.5, 0.15],
+        halfWidth: 0.09,
+        halfHeight: 0.7,
+        color: 0xf1f4ff,
+        intensity: 1.8,
+        core: 0.5,
+        feather: 0.1,
+      },
+      // Low warm kicker from the right, grazing the hammer marks
+      {
+        direction: [1, 0.22, 0.35],
+        halfWidth: 0.1,
+        halfHeight: 0.3,
+        color: 0xffd9a8,
+        intensity: 0.9,
+        core: 0.5,
+        feather: 0.1,
+      },
+      // Broad front fill, just enough to keep the near side out of black
+      { direction: [0.3, 0.6, 1], halfWidth: 0.5, halfHeight: 0.4, color: 0xffffff, intensity: 0.2 },
       // Floor bounce, so the underside is readable
       { direction: [0, -1, 0.15], halfWidth: 0.9, halfHeight: 0.9, color: 0xffe9d0, intensity: 0.3 },
     ],
-    ceiling: 0x34322f,
-    floor: 0x100e0c,
+    ceiling: 0x1c1b1a,
+    floor: 0x0a0908,
     ambientIntensity: 0.9,
     /** Overall multiplier on every light of the studio */
     gain: 1,
@@ -62,6 +86,8 @@ export const SCENE_CONFIG = {
     mobileHammerMap: 1024,
     /** Exaggeration of hammer-mark slopes; 1 is physical */
     hammerRelief: 1,
+    /** Contrast between neighbouring rings of the lathing; 0 is perfectly even */
+    tonalBands: 1,
   },
   strike: {
     /** Strength of a click, 0..1 */
@@ -75,8 +101,9 @@ export const SCENE_CONFIG = {
     swayDecay: 1.3,
   },
   postProfile: {
-    bloomStrength: 0.25,
+    bloomStrength: 0.3,
     bloomThreshold: 1.0,
+    vignetteStrength: 0.35,
     tintStrength: 0,
   } satisfies Partial<PostProfileConfig>,
 } as const;
