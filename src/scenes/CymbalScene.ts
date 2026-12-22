@@ -169,7 +169,12 @@ export class CymbalScene implements SceneController {
       envMap,
     });
     this.standAsset = this.engine.assets.get<LoadedGltfAsset>(STAND_MODEL);
-    this.mount = createCymbalMount(envMap, this.standAsset.scene, this.shape);
+    this.mount = createCymbalMount(
+      envMap,
+      this.standAsset.scene,
+      this.shape,
+      SCENE_CONFIG.studio.hardwareFill
+    );
     this.mount.setGain(SCENE_CONFIG.studio.gain);
     this.backend.scene.add(this.mount.group);
     this.floor = createStudioFloor(envMap, this.shape.radius);

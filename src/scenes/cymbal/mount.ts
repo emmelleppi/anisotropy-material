@@ -15,7 +15,6 @@ import {
   mix,
   normalize,
   normalWorld,
-  positionLocal,
   positionWorld,
   reflect,
   sin,
@@ -26,7 +25,7 @@ import {
   vec3,
 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
-import { createStudio, envBrdf, FELT_RADIUS, FLOOR_DEPTH } from './studio';
+import { createStudio, envBrdf, FELT_RADIUS, FLOOR_DEPTH, studioIrradiance } from './studio';
 
 /** Values of the `_PART` vertex attribute of `stand.glb`, see `scripts/assets/build_stand.py` */
 const FELT = 1;
@@ -35,12 +34,6 @@ const THREAD = 3;
 const CAST = 4;
 /** Pitch of an M8 thread, in metres */
 const THREAD_PITCH = 0.00125;
-/**
- * Matt parts gather little from a dark room with a few narrow lamps: exposed for the highlights
- * of the bronze, a white felt would come out charcoal. A photographer would bounce some fill onto
- * the hardware; this is that card.
- */
-const MATT_FILL = 3;
 
 export interface CymbalMount {
   group: THREE.Group;
@@ -59,27 +52,33 @@ export interface CymbalMount {
 export function createCymbalMount(
   envMap: THREE.Texture,
   stand: THREE.Object3D,
-  shape: CymbalShape
+  shape: CymbalShape,
+  /** Multiplier on the light the matt parts gather: `SCENE_CONFIG.studio.hardwareFill` */
+  fill: number
 ): CymbalMount {
   /** y of the underside of the cymbal at the mount, radius of the cymbal, studio gain */
   const uPlate = uniform(new THREE.Vector3(0, shape.radius, 1));
+  /** studio gain times the fill on the matt parts */
+  const uLight = uniform(new THREE.Vector2(fill, fill));
   const studioRadiance = createStudio(envMap);
   const studio = (dir: Vec3Node, blur: FloatNode): Vec3Node => studioRadiance(dir, blur).mul(uPlate.z);
 
   const material = new THREE.MeshBasicNodeMaterial();
   material.colorNode = Fn(() => {
-    const part = attribute('part', 'float');
+    // Vertex colour of `stand.glb`: r = part / 4, g = occlusion
+    const data = attribute('color', 'vec4');
+    const part = data.x.mul(4.0);
     const is = (id: number): FloatNode => step(id - 0.5, part).mul(step(part, id + 0.5));
     const isFelt = is(FELT);
     const isNylon = is(NYLON);
     const isThread = is(THREAD);
     const isCast = is(CAST);
-    const occlusion = clamp(attribute('occlusion', 'float'), 0.0, 1.0).toVar();
+    const occlusion = clamp(data.y, 0.0, 1.0).toVar();
 
     const V = normalize(cameraPosition.sub(positionWorld)).toVar();
     const smoothN = normalize(normalWorld).toVar();
     // Thread: a helix too fine to model, drawn as ridges while the pixel can still tell them apart
-    const turn = positionLocal.y.div(THREAD_PITCH);
+    const turn = positionWorld.y.div(THREAD_PITCH);
     const resolved = smoothstep(0.15, 0.45, fwidth(turn)).oneMinus();
     const ridge = sin(turn.mul(Math.PI * 2))
       .mul(0.75)
@@ -96,14 +95,18 @@ export function createCymbalMount(
     const reach = depth.mul(length(R.xz)).div(max(R.y, float(1e-3)));
     const hidden = below.mul(step(0.0, R.y)).mul(step(reach, uPlate.y));
     const covered = uPlate.y.mul(uPlate.y).div(uPlate.y.mul(uPlate.y).add(depth.mul(depth)));
-    const skylight = below.mul(covered).mul(0.8).oneMinus().mul(occlusion);
+    // The disc takes its share out of what comes from above; what the floor sends up still arrives
+    const skylight = below
+      .mul(covered)
+      .mul(0.8)
+      .mul(clamp(N.y.mul(0.5).add(0.5), 0.0, 1.0))
+      .oneMinus()
+      .mul(occlusion);
     // Rays that meet the cymbal, from below or from above, carry on mirrored and tinted bronze
     const bounced = max(hidden, below.oneMinus().mul(step(R.y, 0.0)));
     const seen = mix(R, vec3(R.x, R.y.negate(), R.z), bounced);
     const tint = mix(vec3(1.0), vec3(0.8, 0.64, 0.4), bounced).mul(occlusion.mul(0.75).add(0.25));
-    const sky = studio(mix(N, vec3(0.0, 1.0, 0.0), 0.5), float(1.2))
-      .mul(skylight)
-      .mul(MATT_FILL);
+    const sky = studioIrradiance(N).mul(uLight.x).mul(skylight);
 
     // Polished chrome, the duller thread, and die-cast parts with a satin skin. A thin tube turns
     // its whole normal within a few pixels: widen the reflection by as much, or its highlight
@@ -153,14 +156,10 @@ export function createCymbalMount(
     piece.traverse((child) => {
       if (!(child instanceof THREE.Mesh)) return;
       child.material = material;
-      // GLTFLoader keeps custom attributes under their lower-cased glTF names
-      for (const [from, to] of [
-        ['_part', 'part'],
-        ['_ao', 'occlusion'],
-      ] as const) {
-        const source = child.geometry.getAttribute(from);
-        if (source) child.geometry.setAttribute(to, source);
-        else console.warn(`[mount] stand.glb: "${child.name}" has no ${from} attribute`);
+      if (!child.geometry.getAttribute('color')) {
+        console.warn(
+          `[mount] stand.glb: "${child.name}" has no vertex colour, so no parts or occlusion`
+        );
       }
     });
     group.add(piece);
@@ -184,6 +183,7 @@ export function createCymbalMount(
     setShape,
     setGain(studioGain) {
       uPlate.value.z = studioGain;
+      uLight.value.x = studioGain * fill;
     },
     dispose() {
       group.clear();

@@ -41,6 +41,12 @@ export const SCENE_CONFIG = {
   studio: {
     /** Overall multiplier on the light of the studio */
     gain: 1.3,
+    /**
+     * Extra light on the matt parts of the stand, as from a bounce card held near the hardware.
+     * 1 is what the baked room really gives: exposed for the highlights of the bronze, that leaves
+     * a white felt charcoal grey
+     */
+    hardwareFill: 4,
   },
   cymbal: {
     desktopDetail: { radialSamples: 160, angularSegments: 256 },

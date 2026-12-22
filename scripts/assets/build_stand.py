@@ -4,14 +4,15 @@ Models the cymbal stand and writes it as a GLB with baked ambient occlusion. Det
     /Applications/Blender.app/Contents/MacOS/Blender -b --python scripts/assets/build_stand.py
     ... -- --preview /tmp/stand.png      also renders a contact sheet to check the shapes
 
-public/models/stand.glb    three meshes, no materials, metres, Y up after export:
+public/models/stand.glb    three meshes, no materials, metres, Y up after export, compressed with
+                           gltfpack (Meshopt and quantisation; fetched with `pnpm dlx`):
     top    upper felt, washer and wing nut.        Origin: where the felt rests on the cymbal
     seat   lower felt, cup washer, sleeve, rod,
            tilter and the tube under it.           Origin: where the felt meets the underside
     base   tubes, collars and tripod.              Origin: on the floor, under the cymbal
-Vertex attributes:
-    _PART  0 chrome, 1 wool felt, 2 black nylon or rubber, 3 threaded rod, 4 cast metal
-    _AO    ambient occlusion among the parts themselves, 0 = fully hidden
+Vertex colour (gltfpack drops custom attributes, so the data travels as COLOR_0):
+    r      part / 4: 0 chrome, 1 wool felt, 2 black nylon or rubber, 3 threaded rod, 4 cast metal
+    g      ambient occlusion among the parts themselves, 0 = fully hidden
 
 The web scene slides `top` and `seat` to the mounting hole of the current cymbal; the tube under
 the tilter telescopes into `base`. Sizes are those of common 8 mm hardware.
@@ -19,7 +20,9 @@ the tilter telescopes into `base`. Sizes are those of common 8 mm hardware.
 
 import math
 import os
+import subprocess
 import sys
+import tempfile
 
 import bmesh
 import bpy
@@ -153,10 +156,10 @@ def apply_modifier(obj, kind, **settings):
     bpy.ops.object.modifier_apply(modifier=modifier.name)
 
 
-def plate(name, outline, thickness, part, bevel=0.0009):
+def plate(name, outline, thickness, part, bevel=0.0009, smooth=2):
     """A flat piece cut from an outline in the XZ plane, with softened edges."""
     # Corner cutting, twice: the drawn polygon becomes a smooth cast outline
-    for _ in range(2):
+    for _ in range(smooth):
         cut = []
         for (ax, az), (bx, bz) in zip(outline, outline[1:] + outline[:1]):
             cut.append((ax * 0.75 + bx * 0.25, az * 0.75 + bz * 0.25))
@@ -317,6 +320,15 @@ def build_seat():
         cheek = rod(f"cheek-{side}", 0.0152, 0, 0.0055, CAST, 0.0012, 40)
         parts.extend(placed([cheek], Matrix.Translation((side * 0.011 + (0 if side > 0 else -0.0055), 0, drum_z)) @ Matrix.Rotation(math.radians(90), 4, "Y")))
         parts.append(block(f"arm-{side}", (0.0045, 0.02, 0.03), (side * 0.01375, 0, drum_z - 0.018), CAST))
+    # The teeth that lock the angle, showing between the cheeks
+    teeth = 26
+    outline = []
+    for k in range(teeth):
+        for share, radius in ((0.0, 0.0146), (0.22, 0.0166), (0.5, 0.0166), (0.72, 0.0146)):
+            angle = 2 * math.pi * (k + share) / teeth
+            outline.append((math.cos(angle) * radius, drum_z + math.sin(angle) * radius))
+    gear = plate("gear", outline, 0.0105, CAST, bevel=0.0003, smooth=1)
+    parts.extend(placed([gear], Matrix.Rotation(math.radians(90), 4, "Z")))
     parts.append(strut("tilter-stem", (0.016, 0, drum_z), (0.036, 0, drum_z), 0.003, THREAD))
     parts.extend(placed(wing_nut("tilter-bolt"), Matrix.Translation((0.033, 0, drum_z)) @ Matrix.Rotation(math.radians(90), 4, "Y") @ Matrix.Rotation(math.radians(35), 4, "Z")))
     parts.append(
@@ -417,8 +429,12 @@ def bake_occlusion(objects, occluders):
                 # A surface at the very end of the reach hardly counts
                 open_share += 1.0 if hit[0] is None else (hit[3] / AO_REACH) ** 2
             values.append(open_share / AO_RAYS)
-        occlusion = mesh.attributes.new("_AO", "FLOAT", "POINT")
-        occlusion.data.foreach_set("value", values)
+        part = [0.0] * len(mesh.vertices)
+        mesh.attributes["_PART"].data.foreach_get("value", part)
+        packed = mesh.color_attributes.new("data", "FLOAT_COLOR", "POINT")
+        packed.data.foreach_set("color", [c for p, a in zip(part, values) for c in (p / 4, a, 0.0, 1.0)])
+        mesh.color_attributes.active_color = packed
+        mesh.color_attributes.render_color_index = mesh.color_attributes.find("data")
     for obj in occluders:
         bpy.data.objects.remove(obj)
 
@@ -455,7 +471,9 @@ def preview(path, objects):
         for polygon in mesh.polygons:
             polygon.material_index = int(round(part[polygon.vertices[0]]))
 
-    world = scene.world
+    scene.render.engine = "CYCLES"
+    world = bpy.data.worlds.new("world")
+    scene.world = world
     world.use_nodes = True
     world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.35, 0.35, 0.37, 1)
     bpy.ops.mesh.primitive_plane_add(size=6)
@@ -469,8 +487,6 @@ def preview(path, objects):
     camera = bpy.data.objects.new("camera", bpy.data.cameras.new("camera"))
     scene.collection.objects.link(camera)
     scene.camera = camera
-    scene.render.engine = "CYCLES"
-    scene.world = bpy.data.worlds.new("world")
     scene.cycles.samples = 48
     scene.cycles.use_denoising = True
     scene.render.resolution_x = 900
@@ -513,14 +529,21 @@ for obj in (top, seat, base):
 bpy.ops.object.select_all(action="DESELECT")
 for obj in (top, seat, base):
     obj.select_set(True)
+raw = os.path.join(tempfile.mkdtemp(prefix="stand-"), "stand.glb")
 bpy.ops.export_scene.gltf(
-    filepath=OUT,
+    filepath=raw,
     export_format="GLB",
     use_selection=True,
-    export_attributes=True,
     export_materials="NONE",
+    export_vertex_color="ACTIVE",
+    export_active_vertex_color_when_no_material=True,
     export_texcoords=False,
     export_yup=True,
+)
+subprocess.run(
+    ["pnpm", "dlx", "gltfpack@0.24.0", "-i", raw, "-o", OUT, "-cc", "-kn", "-vp", "16", "-vn", "8", "-vc", "8"],
+    check=True,
+    cwd=ROOT,
 )
 triangles = sum(sum(len(p.vertices) - 2 for p in obj.data.polygons) for obj in (top, seat, base))
 print(f"[build_stand] wrote {OUT}: {triangles} triangles, {os.path.getsize(OUT) / 1024:.0f} kB")

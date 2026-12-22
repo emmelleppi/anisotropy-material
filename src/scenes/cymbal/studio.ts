@@ -12,9 +12,11 @@ import {
   mix,
   texture,
   vec2,
+  vec3,
   vec4,
 } from 'three/tsl';
 import type * as THREE from 'three/webgpu';
+import { STUDIO_IRRADIANCE } from './studioIrradiance';
 
 const TWO_PI = Math.PI * 2;
 
@@ -81,4 +83,25 @@ export function createStudio(envMap: THREE.Texture): (dir: Vec3Node, blur: Float
     const upper = min(lower.add(1.0), float(ENV_LEVELS - 1));
     return mix(fetchLevel(u, v, lower), fetchLevel(u, v, upper), lod.sub(lower));
   };
+}
+
+/**
+ * Radiance of a white matt surface facing `n` in the baked studio: the cosine-weighted light of
+ * the whole room, from the spherical harmonics the bake writes next to the environment map.
+ */
+export function studioIrradiance(n: Vec3Node): Vec3Node {
+  const c = STUDIO_IRRADIANCE.map(([r, g, b]) => vec3(r, g, b));
+  const terms: FloatNode[] = [
+    n.y,
+    n.z,
+    n.x,
+    n.x.mul(n.y),
+    n.y.mul(n.z),
+    n.z.mul(n.z).mul(3.0).sub(1.0),
+    n.x.mul(n.z),
+    n.x.mul(n.x).sub(n.y.mul(n.y)),
+  ];
+  let sum: Vec3Node = c[0]!;
+  for (let i = 0; i < terms.length; i++) sum = sum.add(c[i + 1]!.mul(terms[i]!));
+  return max(sum, vec3(0.0));
 }

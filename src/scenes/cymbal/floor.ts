@@ -12,6 +12,7 @@ import {
   length,
   max,
   min,
+  mix,
   normalize,
   positionWorld,
   reflect,
@@ -35,6 +36,17 @@ const LENS_APERTURE = 0.025;
  * Follows the `key` panel of `scripts/assets/bake_studio_env.py`.
  */
 const KEY_SHADOW_OFFSET = [-0.075, 0.775] as const;
+/** How fast the edge of a shadow softens with the height of what casts it: the key is a softbox */
+const PENUMBRA = 0.13;
+/**
+ * The parts of the stand thick enough to shade the floor, as segments from (x, z, height) to
+ * (x, z, height) with a radius: the pole, and each pair of legs taken as one. Sizes as in
+ * `scripts/assets/build_stand.py`.
+ */
+const STAND_SHADOWS: readonly (readonly [readonly number[], readonly number[], number])[] = [
+  [[0, 0, 0.08], [0, 0, FLOOR_DEPTH], 0.011],
+  ...STAND_FEET.map(([x, z]) => [[x * 0.067, z * 0.067, 0.474], [x, z, 0.016], 0.014] as const),
+];
 
 export interface StudioFloor {
   mesh: THREE.Mesh;
@@ -95,7 +107,28 @@ export function createStudioFloor(envMap: THREE.Texture, cymbalRadius: number): 
         .add(distance.mul(distance))
         .add(FLOOR_DEPTH ** 2)
     );
-    const shade = keyShadow.mul(0.5).add(0.5).mul(covered.mul(1.5).oneMinus());
+    // The stand: each part throws a line that widens and fades the higher up it started
+    let keyLight: FloatNode = keyShadow;
+    let near: FloatNode = float(1.0);
+    for (const [from, to, thickness] of STAND_SHADOWS) {
+      const a = vec2(
+        from[0]! + KEY_SHADOW_OFFSET[0] * from[2]!,
+        from[1]! + KEY_SHADOW_OFFSET[1] * from[2]!
+      );
+      const b = vec2(to[0]! + KEY_SHADOW_OFFSET[0] * to[2]!, to[1]! + KEY_SHADOW_OFFSET[1] * to[2]!);
+      const along = b.sub(a);
+      const t = clamp(dot(p.sub(a), along).div(dot(along, along)), 0.0, 1.0);
+      const width = mix(float(from[2]!), float(to[2]!), t).mul(PENUMBRA).add(thickness);
+      const away = length(p.sub(a).sub(along.mul(t)));
+      // Thin next to its own penumbra, a part only dims the floor by the share it covers
+      const dark = smoothstep(0.0, width, away)
+        .oneMinus()
+        .mul(clamp(float(thickness * 2.5).div(width), 0.0, 1.0));
+      // Close to the floor it also hides the room from the varnish
+      near = near.mul(dark.mul(0.5).oneMinus());
+      keyLight = keyLight.mul(dark.mul(0.9).oneMinus());
+    }
+    const shade = keyLight.mul(0.5).add(0.5).mul(covered.mul(1.5).oneMinus());
     // The rubber feet of the stand darken the boards they stand on
     let contact: FloatNode = float(1.0);
     for (const [x, z] of STAND_FEET) {
@@ -111,7 +144,7 @@ export function createStudioFloor(envMap: THREE.Texture, cymbalRadius: number): 
     const varnish = studio(R, float(0.3))
       .mul(envBrdf(vec3(0.04), float(0.45), noV))
       .mul(mirrored);
-    return diffuse.add(varnish.mul(seam)).mul(contact.mul(0.7).add(0.3));
+    return diffuse.add(varnish.mul(seam)).mul(contact.mul(0.7).add(0.3)).mul(near);
   })();
   material.opacityNode = smoothstep(FLOOR_RADIUS * 0.3, FLOOR_RADIUS, distance).oneMinus();
 
