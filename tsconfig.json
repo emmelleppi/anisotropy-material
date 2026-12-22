@@ -1,0 +1,32 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "ESNext",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "moduleResolution": "bundler",
+    "types": ["@webgpu/types", "vite/client", "node"],
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "paths": {
+      "@engine/*": ["./src/engine/*"],
+      "@core/*": ["./src/engine/core/*"],
+      "@math/*": ["./src/engine/math/*"],
+      "@motion/*": ["./src/engine/motion/*"],
+      "@input/*": ["./src/engine/input/*"],
+      "@assets/*": ["./src/engine/assets/*"],
+      "@audio/*": ["./src/engine/audio/*"],
+      "@media/*": ["./src/engine/media/*"],
+      "@backends/*": ["./src/engine/backends/*"],
+      "@debug/*": ["./src/engine/debug/*"],
+      "@scenes/*": ["./src/scenes/*"]
+    }
+  },
+  "include": ["src", "vite.config.ts"]
+}

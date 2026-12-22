@@ -1,0 +1,192 @@
+:root {
+  --vh: 1vh;
+  --color-bg: #07090f;
+  --color-fg: #e8edf5;
+  --color-accent: #5eead4;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  min-height: 100%;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+#app-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
+/* Masked editorial text & UI reveal primitives (SplitText + TextReveal) */
+.ui-split-root {
+  display: block;
+}
+
+.ui-split-line {
+  display: block;
+}
+
+.ui-mask {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: top;
+}
+
+.ui-mask__inner {
+  display: inline-block;
+  will-change: transform;
+}
+
+#preloader {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: var(--color-bg);
+  transition:
+    opacity 0.45s ease,
+    visibility 0.45s ease;
+}
+
+#preloader[data-state="ready"] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.preloader__bar {
+  width: 180px;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.preloader__fill {
+  width: 100%;
+  height: 100%;
+  background: var(--color-accent);
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+
+.preloader__label {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  opacity: 0.72;
+  font-variant-numeric: tabular-nums;
+}
+
+.overlay-hint {
+  position: fixed;
+  left: 16px;
+  bottom: 14px;
+  z-index: 10;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.overlay-hint code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--color-accent);
+}
+
+.stats-hud {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 100;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(7, 9, 15, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #e8edf5;
+  font:
+    11px / 1.45 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  white-space: pre;
+}
+
+.engine-fallback {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(7, 9, 15, 0.94);
+  backdrop-filter: blur(8px);
+}
+
+/* Focused from script only, never reachable with Tab */
+.engine-fallback:focus {
+  outline: none;
+}
+
+.engine-fallback__card {
+  max-width: 420px;
+  padding: 28px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  text-align: left;
+}
+
+.engine-fallback__title {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin-bottom: 10px;
+}
+
+.engine-fallback__message {
+  font-size: 13px;
+  line-height: 1.55;
+  opacity: 0.78;
+}
+
+.engine-fallback__button {
+  margin-top: 18px;
+  padding: 9px 16px;
+  border: 1px solid rgba(94, 234, 212, 0.45);
+  border-radius: 8px;
+  background: rgba(94, 234, 212, 0.12);
+  color: var(--color-fg);
+  font: 500 13px / 1 inherit;
+  cursor: pointer;
+}
+
+.engine-fallback__button:hover {
+  background: rgba(94, 234, 212, 0.22);
+}

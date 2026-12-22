@@ -1,31 +1,44 @@
 {
-  "name": "vite-react-starter",
+  "name": "cymbal-configurator",
+  "version": "0.1.0",
   "private": true,
-  "version": "0.0.0",
   "type": "module",
+  "author": "Marco Ludovico Perego <https://github.com/emmelleppi>",
+  "homepage": "https://github.com/emmelleppi",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
+    "dev": "vite --host",
+    "dev:https": "HTTPS=1 vite --host",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "test": "node --test \"tests/*.test.mjs\"",
+    "golden": "node scripts/golden-check.mjs",
+    "golden:update": "node scripts/golden-check.mjs --update",
+    "smoke:post": "node scripts/smoke-post.mjs",
+    "check:look": "node scripts/check-look.mjs",
+    "check:passes": "node scripts/check-passes.mjs",
+    "check:temporal": "node scripts/check-temporal.mjs",
+    "smoke:release": "pnpm build && node scripts/smoke-release.mjs",
+    "bench": "pnpm build && node scripts/bench.mjs",
+    "og:update": "node scripts/update-og.mjs",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "bake": "node scripts/forge-bake.mjs",
+    "bake:presets": "node scripts/forge-bake.mjs --list-presets"
   },
   "dependencies": {
-    "@react-three/drei": "^9.40.0",
-    "@react-three/fiber": "^8.9.0",
-    "leva": "^0.9.34",
-    "mikktspace": "^1.1.1",
-    "postprocessing": "^6.29.1",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
-    "three": "^0.146.0"
+    "three": "0.187.0",
+    "tweakpane": "^4.0.5"
   },
   "devDependencies": {
-    "@types/react": "^18.0.22",
-    "@types/react-dom": "^18.0.7",
-    "@vitejs/plugin-react": "^2.2.0",
-    "rollup-plugin-glslify": "^1.3.1",
-    "vite": "^3.2.0",
-    "vite-plugin-mkcert": "^1.10.1",
-    "vite-plugin-top-level-await": "^1.2.1",
-    "vite-plugin-wasm": "^3.1.0"
-  }
+    "@biomejs/biome": "^2.6.11",
+    "@tweakpane/core": "^2.0.5",
+    "@types/node": "^26.6.12",
+    "@types/three": "0.187.0",
+    "@vitejs/plugin-basic-ssl": "^2.3.0",
+    "@webgpu/types": "^0.1.74",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4"
+  },
+  "packageManager": "pnpm@10.15.0+sha512.486ebc259d3e999a4e8691ce03b5cac4a71cbeca39372a9b762cb500cfdf0873e2cb16abe3d951b1ee2cf012503f027b98b6584e4df22524e0c7450d9ec7aa7b"
 }

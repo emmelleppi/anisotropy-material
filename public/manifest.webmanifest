@@ -1,0 +1,21 @@
+{
+  "name": "Cymbal Configurator — Marco Ludovico Perego",
+  "short_name": "Cymbals",
+  "description": "Real-time WebGPU cymbal configurator by Marco Ludovico Perego.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#07090f",
+  "theme_color": "#07090f",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

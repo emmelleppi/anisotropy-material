@@ -1,0 +1,66 @@
+# cymbal-configurator
+
+Configuratore 3D di piatti per batteria in **Vite + TypeScript (strict) + Three.js WebGPU / TSL**, costruito sul template `emmelleppi-template` (core agnostico rispetto al backend GPU, fallback WebGL2 automatico).
+
+Stato attuale: un piatto orbitabile con metallo anisotropo custom in TSL (`src/scenes/cymbalMaterial.ts`), porting del vecchio shader GLSL. Vincoli di stack e piano dei lavori in [`docs/PROJECT_SPEC.md`](docs/PROJECT_SPEC.md).
+
+## Quick Start
+
+```bash
+pnpm install
+pnpm dev
+```
+
+Apri `http://localhost:3000/?debug&stats` per attivare Tweakpane + OrbitControls + HUD prestazioni (FPS, CPU ms, GPU ms hardware, draw call).
+
+## Query Parameters supportati (`Settings.ts`)
+
+| Parametro | Esempio | Prod | Effetto |
+|---|---|---|---|
+| `debug` | `?debug` | no | Carica lazy Tweakpane + abilita OrbitControls |
+| `stats` | `?stats` | sì | Mostra HUD FPS / CPU ms / GPU ms / draw call / backend |
+| `backend` | `?backend=webgl` | sì | Forza fallback WebGL2 per A/B test contro WebGPU |
+| `dpr` | `?dpr=1` | sì | Forza device pixel ratio |
+| `scale` | `?scale=0.75` | sì | Scala risoluzione di rendering interna (`0.25..1.0`) |
+| `fixTime` | `?fixTime=2.5` | no | Congela il clock a `t = 2.5s` (frame deterministico per visual regression) |
+| `skipIntro` | `?skipIntro` | no | Salta la durata minima del preloader |
+| `hideUi` | `?hideUi` | no | Nasconde overlay UI |
+| `section` | `?section=detail` | no | Salta direttamente a una sezione |
+
+## Struttura
+
+- `AGENTS.md` — Indice rapido e regole architetturali per AI coding agent
+- `docs/context/01..10-*.md` — 10 file di contesto verticali (architettura, glTF/GLB & asset, rendering/post-processing, lighting/GI/shader, GPGPU/compute, ottimizzazioni, camera/motion/UI, strategia multi-backend WebGPU, pipeline asset & bake con `forge`, workflow agentic end-to-end)
+- `docs/techniques/` — ricette opzionali non incluse nel bundle, con costi, limiti e prove numeriche ([indice](docs/techniques/README.md))
+- `src/engine/core/` — `Engine`, `SceneManager` (multi-scena con `switchScene()`), `FallbackOverlay` (`requireWebGPU` & `onDeviceLost`), `Settings`, `Capabilities`, `Signal` (con `AbortSignal`), `TaskQueue`, `Types` (zero import `three`)
+- `src/engine/math/` & `motion/` — `math`, `ease` (`i1..i6`, `o1..o6`, `io1..io6`, `cubicBezier`), `Motion`, `Timeline`, `SplitText`, `TextReveal`, `SecondOrderDynamics`, `BrownianMotion`, `Tween`
+- `src/engine/input/` — `InputManager`, `ScrollManager` (scroll 100% nativo 1:1 non-smooth di default, accessibile via tastiera + `ScrollDomRange`), `DomRectSync` (DOM ↔ 3D NDC, Three.js scissor & WebGPU top-down scissor a zero layout thrash)
+- `src/engine/assets/` — `AssetManager` (Promise + `AbortSignal` + concurrency)
+- `src/engine/audio/` & `media/` — `AudioManager` (Web Audio unlock, gruppi volume, auto-mute su cambio tab, riverbero stereo procedurale), `RafVideo` (promise-safe + `requestVideoFrameCallback`)
+- `src/engine/ui/` — `BmFontLayout` (motore layout MSDF/BMFont backend-agnostic)
+- `src/engine/backends/` — contratto `RenderBackend` + `three-webgpu/` (`ThreeWebGPUBackend`, `post/` 100% custom: `PostStack`, Jimenez Karis `bloom`, 512² SRAM `fftBloom`, `lensFlare`, 2-pass `bokeh`, 0-mat4 `gtao`, zero-copy ping-pong `traa`, `fxaa` Lottes, `mastering` AgX/ACES/Neutral + CAS-lite + PCG32 grain + TPDF IGN dither; `ui3d/` `MsdfText` & `SdfPanel` in puro `NodeMaterial`; `MaterialRegistry`, `GltfAssetLoader` con `stripMaterials` & Forge `AssetManifest`, `EnvironmentHelper`, `CameraRig`, `deferDestroy`, `setupDefaultGui`, nodi TSL)
+- `src/scenes/CymbalScene.ts` — scena del configuratore (camera orbitabile, texture, controlli `?debug`)
+- `src/scenes/cymbalMaterial.ts` — metallo anisotropo in TSL (GGX anisotropo Filament + IBL split-sum su atlas RGBM)
+- `src/scenes/sceneConfig.ts` — valori estetici approvati
+
+## Scripts
+
+CI: lint, typecheck, test e build. `golden`, `smoke:*`, `check:*` e `bench` richiedono Chrome e una GPU, quindi vanno eseguiti in locale.
+
+- `pnpm dev` — server di sviluppo
+- `pnpm dev:https` — server di sviluppo HTTPS locale (necessario per test WebGPU/giroscopio su iPhone/Android via LAN)
+- `pnpm test` — suite di unit test zero-dep (`node --test`)
+- `pnpm lint` / `pnpm format` — lint e formattazione Biome
+- `pnpm golden` / `pnpm golden:update` — smoke test WebGPU headless + confronto visivo deterministico su `?fixTime=2.5&hideUi&dpr=1`
+- `pnpm smoke:post` — test live WebGPU/WebGL2 su tutti i pass di `PostStack`, con verifica dell'API grafica realmente usata dal canvas
+- `pnpm check:look` — pannello `?debug`: passi spenti davvero, preset salvato, ripristinato e ricaricato con lo stesso frame
+- `pnpm check:passes` — effetto misurato dei pass opzionali su scene sintetiche con risposta nota, in WebGPU e WebGL2
+- `pnpm check:temporal` — stabilità della TRAA con history attiva: tremolio a posa ferma e scie in movimento, in WebGPU e WebGL2
+- `pnpm smoke:release` — build e prova della versione servita: nessuno strumento di sviluppo, query pubbliche, fallback WebGL2, file e richieste
+- `pnpm bench` — benchmark della build servita: p50/p95 di CPU e GPU, frame in ritardo, memoria GPU e risorse create a regime. Confronti con `--query`
+- `pnpm og:update` — rigenera `public/og-image.png` (`1200×630`) e `public/apple-touch-icon.png` (`180×180`) dalla scena WebGPU live
+- `pnpm bake -- --in assets/raw/model.glb --preset hero-bake --name hero --out public/models --json` — bake/ottimizzazione WebGPU headless via Forge CLI
+- `pnpm bake:presets` — elenca i preset disponibili in Forge CLI
+- `pnpm typecheck` — `tsc --noEmit`
+- `pnpm build` — typecheck + build produzione
+- `pnpm preview` — preview locale della build
