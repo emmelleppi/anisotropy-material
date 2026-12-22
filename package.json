@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "author": "Marco Ludovico Perego <https://github.com/emmelleppi>",
-  "homepage": "https://github.com/emmelleppi",
+  "homepage": "https://cymbals.emmelleppi.me/",
   "scripts": {
     "dev": "vite --host",
     "dev:https": "HTTPS=1 vite --host",

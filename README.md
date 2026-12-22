@@ -1,5 +1,7 @@
 # cymbal-configurator
 
+Online: <https://cymbals.emmelleppi.me/>
+
 Configuratore 3D di piatti per batteria in **Vite + TypeScript (strict) + Three.js WebGPU / TSL**, costruito sul template `emmelleppi-template` (core agnostico rispetto al backend GPU, fallback WebGL2 automatico).
 
 Stato attuale: un piatto parametrico a dimensioni reali (tipo, diametro, peso, campana, profilo, rastremazione), orbitabile e descritto per intero dalla query string, ad esempio `/?type=china` o `/?type=ride&size=22&weight=heavy`. Lega, martellatura, tornitura e finitura sono procedurali: prova `/?finish=brilliant&hammer=rings`, `/?lathe=none` (grezzo) o `/?cover=bands&lathe=skim&hp=1`. `?view=hero|top|bell|edge|profile|under` sceglie l'inquadratura. Vincoli di stack e piano dei lavori in [`docs/PROJECT_SPEC.md`](docs/PROJECT_SPEC.md).
