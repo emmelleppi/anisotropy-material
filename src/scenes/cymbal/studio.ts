@@ -18,6 +18,14 @@ import type * as THREE from 'three/webgpu';
 
 const TWO_PI = Math.PI * 2;
 
+/** Height of the cymbal above the floor of the baked studio, in metres */
+export const FLOOR_DEPTH = 1.1;
+/** Where the three feet of the stand touch the floor: (x, z) in metres */
+export const STAND_FEET: readonly (readonly [number, number])[] = [30, 150, 270].map((degrees) => {
+  const angle = (degrees * Math.PI) / 180;
+  return [Math.cos(angle) * 0.36, Math.sin(angle) * 0.36] as const;
+});
+
 /** Radius of the felt washers that hold the cymbal, in metres */
 export const FELT_RADIUS = 0.019;
 

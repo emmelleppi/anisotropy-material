@@ -2,6 +2,10 @@
 
 Stato al commit `3999184`, catturati in Chrome headless (WebGPU).
 
+## Pavimento e treppiede
+
+![Floor and stand](floor-and-stand.jpg)
+
 ## Asta con feltri e dado a farfalla
 
 ![Mount](mount.jpg)

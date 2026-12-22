@@ -26,6 +26,7 @@ import type { FrameContext, SceneController } from '@core/Types';
 import * as THREE from 'three/webgpu';
 import { CymbalVoice } from '../audio/CymbalVoice';
 import { type Backdrop, createBackdrop } from './cymbal/backdrop';
+import { createStudioFloor, type StudioFloor } from './cymbal/floor';
 import { createCymbalGeometry } from './cymbal/geometry';
 import { HammerBake } from './cymbal/hammerBake';
 import { type CymbalMaterial, createCymbalMaterial } from './cymbal/material';
@@ -63,6 +64,7 @@ export class CymbalScene implements SceneController {
   private surface: CymbalMaterial | null = null;
   /** Stand hardware: it stays still while the cymbal sways on it */
   private mount: CymbalMount | null = null;
+  private floor: StudioFloor | null = null;
   private hammerBake: HammerBake | null = null;
   private shape: CymbalShape;
   private blows: HammerBlows;
@@ -160,6 +162,9 @@ export class CymbalScene implements SceneController {
     this.mount = createCymbalMount(envMap, this.shape);
     this.mount.setGain(SCENE_CONFIG.studio.gain);
     this.backend.scene.add(this.mount.mesh);
+    this.floor = createStudioFloor(envMap, this.shape.radius);
+    this.floor.setGain(SCENE_CONFIG.studio.gain);
+    this.backend.scene.add(this.floor.mesh);
     this.surface.setLook(
       SCENE_CONFIG.studio.gain,
       SCENE_CONFIG.cymbal.hammerRelief,
@@ -215,6 +220,7 @@ export class CymbalScene implements SceneController {
         this.mesh.geometry = this.buildGeometry();
       }
       this.mount?.setShape(this.shape);
+      this.floor?.setCymbalRadius(this.shape.radius);
     }
     if (shapeChanged || fieldsDiffer(spec, previous, HAMMER_FIELDS)) {
       this.blows = generateHammerBlows(spec, this.shape);
@@ -407,6 +413,7 @@ export class CymbalScene implements SceneController {
       const applyLook = (): void => {
         this.surface?.setLook(look.studioGain, look.hammerRelief, look.tonalBands, look.undulation);
         this.mount?.setGain(look.studioGain);
+        this.floor?.setGain(look.studioGain);
       };
       lookFolder
         .addBinding(look, 'studioGain', { label: 'Studio Gain', min: 0, max: 4, step: 0.01 })
@@ -452,6 +459,11 @@ export class CymbalScene implements SceneController {
       this.backend.scene.remove(this.mount.mesh);
       this.mount.dispose();
       this.mount = null;
+    }
+    if (this.floor) {
+      this.backend.scene.remove(this.floor.mesh);
+      this.floor.dispose();
+      this.floor = null;
     }
     this.hammerBake?.dispose();
     this.hammerBake = null;

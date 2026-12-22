@@ -26,6 +26,7 @@ export const SCENE_CONFIG = {
       edge: { position: [0.35, 0.3, 0.75], target: [0.55, 0, 0.35] },
       profile: { position: [0, 0.12, 3], target: [0, 0.06, 0] },
       under: { position: [0, -1.6, 2.4], target: [0, 0.04, 0] },
+      stand: { position: [0, 2.2, 8.2], target: [0, -1.8, 0] },
     },
     near: 0.01,
     far: 20,

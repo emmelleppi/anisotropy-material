@@ -5,12 +5,13 @@ import {
   cameraPosition,
   clamp,
   dot,
-  exp,
   Fn,
   float,
   fract,
+  fwidth,
   length,
   max,
+  min,
   mix,
   normalize,
   normalWorld,
@@ -23,7 +24,7 @@ import {
   vec3,
 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
-import { createStudio, envBrdf, FELT_RADIUS } from './studio';
+import { createStudio, envBrdf, FELT_RADIUS, FLOOR_DEPTH, STAND_FEET } from './studio';
 
 /** What each piece is made of: index into the `part` vertex attribute */
 const CHROME = 0;
@@ -32,8 +33,6 @@ const NYLON = 2;
 
 const FELT_HEIGHT = 0.011;
 const ROD_RADIUS = 0.004;
-/** Where the stand ends, below the cymbal: the floor of the baked studio */
-const STAND_DEPTH = 1.1;
 
 export interface CymbalMount {
   mesh: THREE.Mesh;
@@ -51,6 +50,17 @@ interface Piece {
 function cylinder(radius: number, yBottom: number, yTop: number, part: number, segments = 32): Piece {
   const geometry = new THREE.CylinderGeometry(radius, radius, yTop - yBottom, segments, 1);
   geometry.translate(0, (yTop + yBottom) / 2, 0);
+  return { geometry, part };
+}
+
+const _up = new THREE.Vector3(0, 1, 0);
+
+/** A tube from one point to another. */
+function strut(from: THREE.Vector3, to: THREE.Vector3, radius: number, part: number): Piece {
+  const span = to.clone().sub(from);
+  const geometry = new THREE.CylinderGeometry(radius, radius, span.length(), 16, 1);
+  geometry.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(_up, span.clone().normalize()));
+  geometry.translate((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2);
   return { geometry, part };
 }
 
@@ -107,7 +117,8 @@ function buildGeometry(shape: CymbalShape): THREE.BufferGeometry {
   const washerBottom = washerTop - 0.002;
   const rodBottom = washerBottom - 0.045;
   const tilterBottom = rodBottom - 0.032;
-  const tubeBottom = tilterBottom - 0.42;
+  const tubeBottom = tilterBottom - 0.3;
+  const floorY = -FLOOR_DEPTH;
 
   const pieces: Piece[] = [
     cylinder(ROD_RADIUS, rodBottom, feltTop + 0.016, CHROME, 20),
@@ -121,8 +132,24 @@ function buildGeometry(shape: CymbalShape): THREE.BufferGeometry {
     cylinder(0.0105, tilterBottom, rodBottom - 0.004, CHROME),
     cylinder(0.008, tubeBottom, tilterBottom, CHROME, 24),
     cylinder(0.0135, tubeBottom - 0.03, tubeBottom, NYLON, 24),
-    cylinder(0.0111, -STAND_DEPTH, tubeBottom - 0.03, CHROME, 24),
+    cylinder(0.0111, floorY + 0.58, tubeBottom - 0.03, CHROME, 24),
+    cylinder(0.0155, floorY + 0.55, floorY + 0.58, NYLON, 24),
+    cylinder(0.0127, floorY + 0.06, floorY + 0.55, CHROME, 24),
+    // Sliding collar the braces hang from, and the hub the legs hinge on
+    cylinder(0.017, floorY + 0.12, floorY + 0.15, NYLON, 24),
+    cylinder(0.018, floorY + 0.47, floorY + 0.5, NYLON, 24),
   ];
+  // Tripod: a leg down to each rubber foot, and a brace from the collar to its middle
+  for (const [x, z] of STAND_FEET) {
+    const hinge = new THREE.Vector3(x * 0.045, floorY + 0.485, z * 0.045);
+    const foot = new THREE.Vector3(x, floorY + 0.02, z);
+    const knee = hinge.clone().lerp(foot, 0.55);
+    pieces.push(strut(hinge, foot, 0.0075, CHROME));
+    pieces.push(strut(new THREE.Vector3(x * 0.045, floorY + 0.135, z * 0.045), knee, 0.005, CHROME));
+    pieces.push(
+      strut(foot.clone().lerp(hinge, 0.06), new THREE.Vector3(x * 1.04, floorY, z * 1.04), 0.013, NYLON)
+    );
+  }
   for (const side of [-1, 1]) {
     // Each wing is a small thick coin standing on its edge, leaning outwards
     const wing = new THREE.CylinderGeometry(0.0042, 0.0042, 0.003, 20, 1);
@@ -164,7 +191,10 @@ export function createCymbalMount(envMap: THREE.Texture, shape: CymbalShape): Cy
       mix(float(1.0), float(0.06), hidden)
     );
 
-    const chrome = studio(seen, float(0.09))
+    // A thin tube turns its whole normal within a few pixels: widen the reflection by as much,
+    // or its highlight breaks into a dotted line
+    const curve = min(length(fwidth(N)), float(1.0));
+    const chrome = studio(seen, curve.mul(0.7).add(0.14))
       .mul(tint)
       .mul(envBrdf(vec3(0.56, 0.56, 0.57), float(0.2), noV));
 
@@ -183,8 +213,7 @@ export function createCymbalMount(envMap: THREE.Texture, shape: CymbalShape): Cy
       );
 
     const color = mix(mix(chrome, felt, step(0.5, part)), nylon, step(1.5, part));
-    // The stand runs down into the dark of the room
-    return color.mul(exp(max(depth.sub(0.3), float(0.0)).mul(-3.0)));
+    return color;
   })();
 
   const mesh = new THREE.Mesh(buildGeometry(shape), material);
