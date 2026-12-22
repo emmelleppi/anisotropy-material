@@ -1,3 +1,4 @@
+import type { LoadedGltfAsset } from '@backends/three-webgpu/GltfLoader';
 import type { ThreeWebGPUBackend } from '@backends/three-webgpu/ThreeWebGPUBackend';
 import { deriveAcoustics, type StrikeZone } from '@configurator/acoustics';
 import type { ConfiguratorStore } from '@configurator/ConfiguratorStore';
@@ -37,6 +38,8 @@ import { SCENE_CONFIG } from './sceneConfig';
 const SURFACE_MAPS = ['lathe', 'metal-detail'] as const;
 /** Studio rendered and prefiltered by `scripts/assets/bake_studio_env.py` */
 const ENV_MAP = 'studio-env';
+/** Stand modelled by `scripts/assets/build_stand.py`, in `public/models/` */
+const STAND_MODEL = 'stand';
 
 const _axis = new THREE.Vector3();
 const _local = new THREE.Vector3();
@@ -65,6 +68,7 @@ export class CymbalScene implements SceneController {
   /** Stand hardware: it stays still while the cymbal sways on it */
   private mount: CymbalMount | null = null;
   private floor: StudioFloor | null = null;
+  private standAsset: LoadedGltfAsset | null = null;
   private hammerBake: HammerBake | null = null;
   private shape: CymbalShape;
   private blows: HammerBlows;
@@ -98,6 +102,11 @@ export class CymbalScene implements SceneController {
       `${this.engine.settings.assetsBaseUrl}textures/blue-noise.png`,
       { premultiplyAlpha: 'none', colorSpaceConversion: 'none' },
       1
+    );
+    this.backend.queueGltf(
+      this.engine.assets,
+      STAND_MODEL,
+      `${this.engine.settings.assetsBaseUrl}models/${STAND_MODEL}.glb`
     );
     for (const id of [...SURFACE_MAPS, ENV_MAP]) {
       this.engine.assets.queueImageBitmap(
@@ -159,9 +168,10 @@ export class CymbalScene implements SceneController {
       detailMap: this.createSurfaceMap('metal-detail'),
       envMap,
     });
-    this.mount = createCymbalMount(envMap, this.shape);
+    this.standAsset = this.engine.assets.get<LoadedGltfAsset>(STAND_MODEL);
+    this.mount = createCymbalMount(envMap, this.standAsset.scene, this.shape);
     this.mount.setGain(SCENE_CONFIG.studio.gain);
-    this.backend.scene.add(this.mount.mesh);
+    this.backend.scene.add(this.mount.group);
     this.floor = createStudioFloor(envMap, this.shape.radius);
     this.floor.setGain(SCENE_CONFIG.studio.gain);
     this.backend.scene.add(this.floor.mesh);
@@ -456,9 +466,11 @@ export class CymbalScene implements SceneController {
     this.surface?.material.dispose();
     this.surface = null;
     if (this.mount) {
-      this.backend.scene.remove(this.mount.mesh);
+      this.backend.scene.remove(this.mount.group);
       this.mount.dispose();
       this.mount = null;
+      this.standAsset?.dispose();
+      this.standAsset = null;
     }
     if (this.floor) {
       this.backend.scene.remove(this.floor.mesh);
