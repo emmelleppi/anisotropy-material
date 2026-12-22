@@ -60,7 +60,7 @@ const FINISH_LOOK: Record<
   },
   brilliant: {
     alphaGroove: 0.045,
-    alphaRadial: 0.13,
+    alphaRadial: 0.2,
     alphaRaw: 0.32,
     grooveGain: 0.45,
     tint: [1, 1, 1],

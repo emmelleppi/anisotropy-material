@@ -2,6 +2,10 @@
 
 Stato al commit `3999184`, catturati in Chrome headless (WebGPU).
 
+## Strisce nitide (in alto: prima e dopo) e nuclei scuri nei colpi di martello (in basso)
+
+![Sharp streaks and dark cores](look-sharp-streaks-dark-cores.jpg)
+
 ## Studio cotto in Blender: luci analitiche (sinistra) e ambiente renderizzato (destra)
 
 ![Studio environment](look-studio-env.jpg)

@@ -239,7 +239,7 @@ export const LATHE_STYLES: Record<
     slope: 0.14,
     wavePitch: 0.005,
     waveSlope: 0.02,
-    skip: 0.00008,
+    skip: 0.0002,
   },
 };
 

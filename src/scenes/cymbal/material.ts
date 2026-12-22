@@ -81,8 +81,8 @@ export interface CymbalMaterial {
  * Reflection-vector offsets across the grooves, in units of the radial alpha, with the weights of
  * the 1D GGX slope distribution 1 / (1 + u²)^1.5 they stand for.
  */
-const TAP_OFFSETS = [0, 0.3, -0.3, 0.7, -0.7, 1.3, -1.3, 2.4, -2.4] as const;
-const TAP_SPANS = [0.3, 0.35, 0.35, 0.5, 0.5, 0.85, 0.85, 1.6, 1.6] as const;
+const TAP_OFFSETS = [0, 0.2, -0.2, 0.45, -0.45, 0.8, -0.8, 1.3, -1.3, 2.0, -2.0, 3.2, -3.2] as const;
+const TAP_SPANS = [0.2, 0.22, 0.22, 0.3, 0.3, 0.4, 0.4, 0.6, 0.6, 0.9, 0.9, 1.5, 1.5] as const;
 const TAP_WEIGHTS = (() => {
   const raw = TAP_OFFSETS.map((u, i) => TAP_SPANS[i]! / (1 + u * u) ** 1.5);
   const sum = raw.reduce((acc, w) => acc + w, 0);
@@ -251,8 +251,13 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
     const coverage = mix(mix(float(1.0), edgeBand, step(0.5, lathe.y)), stripes, step(1.5, lathe.y));
     const onBell = smoothstep(uDimensions.y.mul(0.97), uDimensions.y.mul(1.03), r).oneMinus();
     const bellRaw = lathe.w.mul(isTop).mul(onBell);
-    const reached = smoothstep(lathe.z.mul(0.75), lathe.z.mul(1.25).add(1e-6), depthHere).oneMinus();
+    const reached = smoothstep(lathe.z.mul(0.7), lathe.z.mul(1.9).add(1e-6), depthHere).oneMinus();
     const lathed = lathe.x.mul(coverage).mul(bellRaw.oneMinus()).mul(reached).toVar();
+    // Short of that depth the tool only skims the bottom of a dimple and leaves a film of oxide:
+    // the dark core of each hammer mark on a lightly lathed cymbal
+    const pit = smoothstep(lathe.z.mul(0.25), lathe.z.mul(0.75).add(1e-6), depthHere)
+      .mul(lathed)
+      .toVar();
 
     // --- Lathing, uneven like a hand-fed tool. Drawn as rings rather than as the one spiral it
     // really is: the pitch of a spiral this fine cannot be told apart, and its phase made the
@@ -340,8 +345,12 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
     const tarnish = mix(float(1.0), mottle.mul(0.55).add(0.7), uRoughness.w);
     // Uneven oxidation and handling marks: faint on a new cymbal, plain on an aged one
     const grunge = detail.b.mul(uRoughness.w.mul(0.3).add(0.12));
-    const f0 = uF0.mul(tarnish).mul(grunge.oneMinus()).mul(grooveTone);
-    const bandRough = bands.mul(1.4).add(1.0).add(grunge.mul(1.5));
+    const f0 = uF0
+      .mul(tarnish)
+      .mul(grunge.oneMinus())
+      .mul(grooveTone)
+      .mul(mix(vec3(1.0), vec3(0.5, 0.45, 0.4), pit.mul(0.7)));
+    const bandRough = bands.mul(1.4).add(1.0).add(grunge.mul(1.5)).add(pit.mul(1.5));
     const alphaGroove = sqrt(
       saturate(uRoughness.x.mul(uRoughness.x).mul(bandRough).mul(bandRough).add(aaKernel))
     ).toVar();
@@ -353,8 +362,9 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
     for (let i = 0; i < TAP_OFFSETS.length; i++) {
       const tapN = normalize(N.add(B.mul(alphaRadial.mul(TAP_OFFSETS[i]!))));
       // Each tap stands for a span of the lobe: blur the lights by that span, or a narrow light
-      // shows up as one ghost per tap
-      const tapBlur = panelBlur.add(alphaRadial.mul(TAP_SPANS[i]! * 0.5));
+      // shows up as one ghost per tap. The two widths are independent, so they add in quadrature
+      const spanBlur = alphaRadial.mul(TAP_SPANS[i]! * 0.5);
+      const tapBlur = sqrt(panelBlur.mul(panelBlur).add(spanBlur.mul(spanBlur)));
       metalLight = metalLight.add(studio(reflect(V.negate(), tapN), tapBlur).mul(TAP_WEIGHTS[i]!));
     }
     const metalRoughness = sqrt(alphaGroove.add(alphaRadial).mul(0.5));
