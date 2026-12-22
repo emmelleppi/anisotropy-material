@@ -94,6 +94,7 @@ Leggi **solo** i file pertinenti al task su cui stai lavorando:
 - `pnpm bake -- --in assets/raw/hero.glb --preset hero-bake --name hero --out public/models --json` — esegue bake/ottimizzazione WebGPU headless tramite Forge CLI (senza aprire UI)
 - `pnpm bake:presets` — elenca tutti i preset CLI, template e terreni disponibili in Forge
 - `pnpm bake:maps` — rigenera `public/textures/lathe.png` e `metal-detail.png` con Blender headless (`scripts/assets/bake_surface_maps.py`, deterministico)
+- `pnpm bake:env` — rigenera `public/textures/studio-env.png`, lo studio che il piatto riflette (`scripts/assets/bake_studio_env.py`, Cycles headless); dopo, `pnpm golden:update`
 - `pnpm typecheck` — controllo TypeScript strict (`tsc --noEmit`)
 - `pnpm build` — typecheck + build di produzione
 - `pnpm preview` — preview locale della build di produzione

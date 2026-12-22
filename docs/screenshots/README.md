@@ -2,6 +2,10 @@
 
 Stato al commit `3999184`, catturati in Chrome headless (WebGPU).
 
+## Studio cotto in Blender: luci analitiche (sinistra) e ambiente renderizzato (destra)
+
+![Studio environment](look-studio-env.jpg)
+
 ## Passata sulle reference di piatti veri: prima (sinistra) e dopo (destra)
 
 ![Reference pass](look-references-pass.jpg)

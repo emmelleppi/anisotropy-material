@@ -43,9 +43,10 @@ Apri `http://localhost:3000/?debug&stats` per attivare Tweakpane + OrbitControls
 - `src/engine/backends/` — contratto `RenderBackend` + `three-webgpu/` (`ThreeWebGPUBackend`, `post/` 100% custom: `PostStack`, Jimenez Karis `bloom`, 512² SRAM `fftBloom`, `lensFlare`, 2-pass `bokeh`, 0-mat4 `gtao`, zero-copy ping-pong `traa`, `fxaa` Lottes, `mastering` AgX/ACES/Neutral + CAS-lite + PCG32 grain + TPDF IGN dither; `ui3d/` `MsdfText` & `SdfPanel` in puro `NodeMaterial`; `MaterialRegistry`, `GltfAssetLoader` con `stripMaterials` & Forge `AssetManifest`, `EnvironmentHelper`, `CameraRig`, `deferDestroy`, `setupDefaultGui`, nodi TSL)
 - `src/scenes/CymbalScene.ts` — scena del configuratore (camera orbitabile, texture, controlli `?debug`)
 - `src/scenes/cymbal/geometry.ts` — solido di rivoluzione con spessore, bordo e foro
-- `src/scenes/cymbal/material.ts` — bronzo lavorato in TSL: solchi di tornitura analitici, ossido, studio di softbox analitico
+- `src/scenes/cymbal/material.ts` — bronzo lavorato in TSL: tornitura da LUT cotta, ossido, riflessi dello studio cotto in Blender
 - `src/scenes/cymbal/hammerBake.ts` — colpi di martello stampati in una mappa di profondità
 - `scripts/assets/bake_surface_maps.py` — cuoce `lathe.png` (riga di tornitura) e `metal-detail.png` (ondulazione e ossidazione) con `pnpm bake:maps`, via Blender headless
+- `scripts/assets/bake_studio_env.py` — modella lo studio fotografico, lo renderizza a 360° in Cycles e scrive `studio-env.png` prefiltrato, con `pnpm bake:env`
 - `src/configurator/` — modello dati del piatto, senza dipendenze GPU: spec, catalogo, forma fisica, colpi di martello, parametri di superficie, stato in URL
 - `src/scenes/sceneConfig.ts` — valori estetici approvati
 

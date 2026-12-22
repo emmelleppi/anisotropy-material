@@ -33,61 +33,13 @@ export const SCENE_CONFIG = {
     maxDistance: 3,
     zoomSpeed: 0.75,
   },
-  /** Softboxes of the analytic studio; directions point from the cymbal to each panel */
+  /**
+   * The studio itself is modelled in `scripts/assets/bake_studio_env.py` and baked into
+   * `public/textures/studio-env.png`: to move a light, edit it there and run `pnpm bake:env`.
+   */
   studio: {
-    panels: [
-      // Every strip becomes one radial streak across the grooves, as wide as the strip is narrow.
-      // Mixed colour temperatures, as in a room with a window and lamps, keep the streaks apart.
-      // Key: above and behind, warm white
-      {
-        direction: [0.06, 0.8, -0.62],
-        halfWidth: 0.16,
-        halfHeight: 0.6,
-        color: 0xfff0dc,
-        intensity: 4.6,
-        core: 0.8,
-        feather: 0.14,
-      },
-      // Daylight from the left
-      {
-        direction: [-1, 0.55, -0.1],
-        halfWidth: 0.07,
-        halfHeight: 0.7,
-        color: 0xe6eeff,
-        intensity: 3.2,
-        core: 0.5,
-        feather: 0.06,
-      },
-      // Tungsten from the back right
-      {
-        direction: [0.8, 0.5, -0.5],
-        halfWidth: 0.05,
-        halfHeight: 0.5,
-        color: 0xffc98f,
-        intensity: 3.4,
-        core: 0.5,
-        feather: 0.05,
-      },
-      // Low warm kicker from the front right, grazing the hammer marks
-      {
-        direction: [0.75, 0.3, 0.7],
-        halfWidth: 0.05,
-        halfHeight: 0.3,
-        color: 0xffe2bd,
-        intensity: 1.6,
-        core: 0.5,
-        feather: 0.06,
-      },
-      // Broad front fill, just enough to keep the near side out of black
-      { direction: [0.3, 0.6, 1], halfWidth: 0.5, halfHeight: 0.4, color: 0xffffff, intensity: 0.16 },
-      // Floor bounce, so the underside is readable
-      { direction: [0, -1, 0.15], halfWidth: 0.9, halfHeight: 0.9, color: 0xffe9d0, intensity: 0.3 },
-    ],
-    ceiling: 0x1c1b1a,
-    floor: 0x0a0908,
-    ambientIntensity: 0.9,
-    /** Overall multiplier on every light of the studio */
-    gain: 1,
+    /** Overall multiplier on the light of the studio */
+    gain: 1.3,
   },
   cymbal: {
     desktopDetail: { radialSamples: 160, angularSegments: 256 },

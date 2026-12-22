@@ -2,6 +2,8 @@ import type { FloatNode, Vec2Node, Vec3Node } from '@backends/three-webgpu/tsl/c
 import type { FaceSurface, SurfaceParams } from '@configurator/surface';
 import {
   abs,
+  acos,
+  atan,
   cameraPosition,
   clamp,
   cross,
@@ -15,6 +17,7 @@ import {
   fract,
   fwidth,
   length,
+  log2,
   max,
   min,
   mix,
@@ -47,30 +50,6 @@ const UNDULATION_SLOPE = 0.03 * 3;
 /** Hammer depth, in metres, at which the plate is as uneven as it gets */
 const FULL_HAMMER_DEPTH = 0.0004;
 
-/** A rectangular softbox far from the cymbal, seen as a soft-edged window in direction space. */
-export interface StudioPanel {
-  /** Direction from the cymbal towards the centre of the panel */
-  direction: readonly [number, number, number];
-  /** Half extents as tangents of the half angles */
-  halfWidth: number;
-  halfHeight: number;
-  /** Linear colour */
-  color: number;
-  intensity: number;
-  /** 0 = evenly lit, 1 = bright in the middle and fading to nothing at its edges */
-  core?: number;
-  /** Extra softness of the panel edges, in tangent units */
-  feather?: number;
-}
-
-export interface StudioLighting {
-  panels: readonly StudioPanel[];
-  /** Dim fill from the room, blended from floor to ceiling */
-  ceiling: number;
-  floor: number;
-  ambientIntensity: number;
-}
-
 export interface CymbalMaterialOptions {
   /** Height map from `HammerBake` */
   hammerMap: THREE.Texture;
@@ -80,7 +59,8 @@ export interface CymbalMaterialOptions {
   latheMap: THREE.Texture;
   /** `metal-detail.png`: plate undulation slopes and grunge, tiling */
   detailMap: THREE.Texture;
-  studio: StudioLighting;
+  /** `studio-env.png`: the prefiltered studio the metal reflects */
+  envMap: THREE.Texture;
 }
 
 export interface CymbalMaterial {
@@ -140,55 +120,44 @@ function envBrdf(f0: Vec3Node, roughness: FloatNode, noV: FloatNode): Vec3Node {
   return f0.mul(scale).add(bias);
 }
 
-function orthonormalAxes(direction: readonly [number, number, number]): {
-  c: THREE.Vector3;
-  u: THREE.Vector3;
-  v: THREE.Vector3;
-} {
-  const c = new THREE.Vector3(...direction).normalize();
-  const up = Math.abs(c.y) > 0.95 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0);
-  const u = new THREE.Vector3().crossVectors(up, c).normalize();
-  const v = new THREE.Vector3().crossVectors(c, u);
-  return { c, u, v };
-}
+/**
+ * Layout of `studio-env.png`, as written by `scripts/assets/bake_studio_env.py`: equirectangular
+ * levels stacked top to bottom, each half the size of the one above and blurred twice as wide.
+ */
+const ENV_SIZE = 512;
+const ENV_LEVELS = 6;
+/** Gaussian sigma of level 0, in radians */
+const ENV_SIGMA0 = 0.03;
+const ENV_MAX_RADIANCE = 32;
+/** Converts the half width of a soft edge, as the material thinks of blur, to a Gaussian sigma */
+const BLUR_TO_SIGMA = 0.6;
 
 /**
- * Radiance of the analytic studio along `dir`. `blur` widens the panel edges (in tangent units),
- * which stands in for prefiltering by roughness: no environment texture is involved.
+ * Radiance of the studio along `dir`, blurred by `blur`. The levels are prefiltered offline in
+ * linear light, so there is no float texture, no mip chain and no PMREM at runtime: two fetches
+ * of an 8-bit map, which is what lets the lobe afford several taps.
  */
-function createStudio(studio: StudioLighting): (dir: Vec3Node, blur: FloatNode) => Vec3Node {
-  const ceiling = new THREE.Color(studio.ceiling).multiplyScalar(studio.ambientIntensity);
-  const floorColor = new THREE.Color(studio.floor).multiplyScalar(studio.ambientIntensity);
-  const panels = studio.panels.map((panel) => {
-    const { c, u, v } = orthonormalAxes(panel.direction);
-    const color = new THREE.Color(panel.color).multiplyScalar(panel.intensity);
-    return { panel, c, u, v, color };
-  });
-  const softBox = (x: FloatNode, half: number, blur: FloatNode): FloatNode =>
-    smoothstep(float(half).sub(blur), float(half).add(blur), abs(x)).oneMinus();
-
-  return (dir, blur) => {
-    let radiance: Vec3Node = mix(
-      vec3(floorColor.r, floorColor.g, floorColor.b),
-      vec3(ceiling.r, ceiling.g, ceiling.b),
-      dir.y.mul(0.5).add(0.5)
+function createStudio(envMap: THREE.Texture): (dir: Vec3Node, blur: FloatNode) => Vec3Node {
+  const halfTexel = 0.5 / ENV_SIZE;
+  const fetchLevel = (u: FloatNode, v: FloatNode, level: FloatNode): Vec3Node => {
+    const scale = exp2(level.negate());
+    // Keep half a texel inside the level: its neighbours in the atlas are other levels
+    const au = clamp(u.mul(scale), halfTexel, scale.sub(halfTexel));
+    const av = clamp(v.mul(scale).mul(0.5), halfTexel, scale.mul(0.5).sub(halfTexel)).add(
+      scale.oneMinus()
     );
-    for (const { panel, c, u, v, color } of panels) {
-      const facing = dot(dir, vec3(c.x, c.y, c.z));
-      const inv = float(1.0).div(max(facing, float(0.05)));
-      const x = dot(dir, vec3(u.x, u.y, u.z)).mul(inv);
-      const y = dot(dir, vec3(v.x, v.y, v.z)).mul(inv);
-      const edge = blur.add(panel.feather ?? 0);
-      const window = softBox(x, panel.halfWidth, edge)
-        .mul(softBox(y, panel.halfHeight, edge))
-        .mul(smoothstep(0.0, 0.1, facing));
-      // A real softbox is hotter in front of its lamp
-      const nx = x.div(panel.halfWidth);
-      const ny = y.div(panel.halfHeight);
-      const hotspot = mix(float(1.0), exp2(nx.mul(nx).add(ny.mul(ny)).mul(-2.5)), panel.core ?? 0);
-      radiance = radiance.add(vec3(color.r, color.g, color.b).mul(window).mul(hotspot));
-    }
-    return radiance;
+    const encoded = texture(envMap, vec2(au, av)).rgb;
+    return encoded.mul(encoded).mul(ENV_MAX_RADIANCE);
+  };
+  return (dir, blur) => {
+    const u = atan(dir.x, dir.z.negate())
+      .mul(1 / TWO_PI)
+      .add(0.5);
+    const v = acos(clamp(dir.y, -1.0, 1.0)).mul(1 / Math.PI);
+    const lod = clamp(log2(max(blur.mul(BLUR_TO_SIGMA / ENV_SIGMA0), float(1.0))), 0.0, ENV_LEVELS - 1);
+    const lower = floor(lod);
+    const upper = min(lower.add(1.0), float(ENV_LEVELS - 1));
+    return mix(fetchLevel(u, v, lower), fetchLevel(u, v, upper), lod.sub(lower));
   };
 }
 
@@ -205,7 +174,8 @@ const faceVector = (f: FaceSurface): [number, number, number, number] => [
  * - lathing is an analytic spiral groove in the radius: seen up close it tilts the normal, and once
  *   it falls below a pixel its slope variance widens the radial GGX lobe instead, so it never aliases
  * - whatever the lathe did not reach (unlathed zones, bottoms of deep dimples) keeps the dark oxide scale
- * - the anisotropic lobe is integrated with several taps across the grooves into an analytic softbox studio
+ * - the anisotropic lobe is integrated with several taps across the grooves into a studio rendered
+ *   in Blender and prefiltered offline
  *
  * The mesh must be a solid of revolution around +Y with top-down planar UVs (see `geometry.ts`).
  */
@@ -225,7 +195,7 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
   /** studio gain, hammer relief, tonal band strength, plate undulation */
   const uLook = uniform(new THREE.Vector4(1, 1, 1, 1));
 
-  const studioRadiance = createStudio(options.studio);
+  const studioRadiance = createStudio(options.envMap);
   const studio = (dir: Vec3Node, blur: FloatNode): Vec3Node => studioRadiance(dir, blur).mul(uLook.x);
   const hammerMap = options.hammerMap;
   const latheMap = options.latheMap;
@@ -396,8 +366,8 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
     // --- Oxide scale left by the oven: dark, rough, mottled brown to blue-black
     const scaleTone = valueNoise(p.xz.mul(11.0));
     const scaleAlbedo = mix(
-      mix(vec3(0.03, 0.024, 0.02), vec3(0.075, 0.052, 0.032), mottle),
-      vec3(0.028, 0.034, 0.04),
+      mix(vec3(0.075, 0.06, 0.05), vec3(0.19, 0.13, 0.08), mottle),
+      vec3(0.07, 0.085, 0.1),
       scaleTone.mul(0.45)
     );
     const alphaRaw = sqrt(saturate(uRoughness.z.mul(uRoughness.z).add(aaKernel)));

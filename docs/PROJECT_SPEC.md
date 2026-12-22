@@ -6,7 +6,7 @@
 |---|---|
 | `backend` | `three-webgpu` (Three.js 0.187 `WebGPURenderer`, fallback WebGL2 automatico) |
 | `shaderLanguage` | TSL (`three/tsl`), solo `THREE.NodeMaterial` custom; nessun materiale PBR né `THREE.Light` |
-| `assetFormat` | Geometria di rivoluzione e martellatura generate a runtime; luce da studio analitica. Texture PNG in `public/textures/`: `lathe.png` e `metal-detail.png`, cotte da `pnpm bake:maps` (Blender headless, deterministico), più il blue noise del `PostStack`. Nessun asset del vecchio progetto |
+| `assetFormat` | Geometria di rivoluzione e martellatura generate a runtime. Texture PNG in `public/textures/`: `studio-env.png` (studio fotografico renderizzato in Cycles e prefiltrato, da `pnpm bake:env`), `lathe.png` e `metal-detail.png` (da `pnpm bake:maps`), più il blue noise del `PostStack`. Tutte cotte con Blender headless. Nessun asset del vecchio progetto |
 | `colorPipeline` | HDR lineare → `PostStack` (bloom pyramid, Khronos PBR Neutral, SMAA) → sRGB. Neutral e non AgX perché conserva la tinta della lega nelle alte luci |
 | `allowedDependencies` | runtime: `three`. Dev: `tweakpane`, `vite`, `typescript`, `@biomejs/biome`. Ogni altra dipendenza va approvata |
 | `goldenCheckUrl` | `/?fixTime=2.5&hideUi&dpr=1` (`pnpm golden`) |
@@ -81,7 +81,7 @@ Ha sostituito tutte le texture ereditate. Come è realizzato:
 - **Martellatura**: i colpi vengono stampati in una mappa di profondità dall'alto; il materiale ne ricava la pendenza. Profondità positiva con blending MAX, perché three azzera i valori negativi in uscita da un materiale.
 - **Tornitura**: spirale analitica nel raggio. Quando un solco scende sotto il pixel smette di inclinare la normale e la sua varianza allarga il lobo GGX radiale, quindi non fa moiré.
 - **Ossido**: dove il tornio non è passato (zone grezze, fondo delle fossette profonde) resta la crosta scura.
-- **Luce**: studio di softbox analitici valutato lungo 9 direzioni attraverso i solchi; niente environment map né LUT.
+- **Luce**: studio renderizzato in Blender e prefiltrato offline (`studio-env.png`), letto lungo 9 direzioni attraverso i solchi; niente PMREM né texture float a runtime.
 - **Viste**: `?view=hero|top|bell|edge|profile|under`, in raggi del piatto.
 - **Passata di look (dopo il primo deploy)**: lo shading risultava piatto. Ora la luce chiave è una striscia stretta con centro caldo e bordi sfumati (`core`, `feather`), l'ambiente è più scuro, e il metallo ha bande tonali concentriche (`tonalBands`) e auto-occlusione analitica attorno a campana e foro. Dietro il piatto c'è un alone scuro (`src/scenes/cymbal/backdrop.ts`) al posto del nero pieno. Confronto in `docs/screenshots/look-before-after.jpg`.
 - **Passata sulle reference** (foto di piatti veri da Wikimedia Commons, usate solo come riferimento visivo e non incluse nel repo: un flat ride Anatolian sotto luci miste e un K Constantinople in luce diffusa). Cosa ne è uscito:
@@ -91,6 +91,7 @@ Ha sostituito tutte le texture ereditate. Come è realizzato:
   - la tornitura è disegnata ad anelli e non a spirale: la fase della spirale faceva zigzagare l'onda larga dentro i riflessi stretti;
   - l'antialiasing speculare usa solo le derivate del dettaglio, non quelle della normale della mesh, che stampavano la triangolazione nei riflessi.
   Confronto in `docs/screenshots/look-references-pass.jpg`. Baku non era raggiungibile dalla sessione: le texture sono generate con Blender.
+- **Studio cotto**: le luci analitiche sono sostituite da una stanza modellata in `scripts/assets/bake_studio_env.py` (softbox chiave con striscia calda, finestra alta con montanti, lampadine al tungsteno, abat-jour, stativi) e renderizzata a 360° in Cycles. `studio-env.png` contiene 6 livelli equirettangolari impilati, ognuno sfocato il doppio del precedente in luce lineare, codificati `sqrt(radianza / 32)` a 8 bit con dithering: niente texture float, mip o PMREM a runtime. Il materiale fa due letture per tap. Per spostare una luce si modifica lo script e si rilancia `pnpm bake:env`; `SCENE_CONFIG.studio.gain` resta l'unico controllo a runtime. Confronto in `docs/screenshots/look-studio-env.jpg`.
 
 **Lega** — cambia il colore F0: più stagno, metallo più pallido e meno rosso.
 

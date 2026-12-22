@@ -33,6 +33,8 @@ import { SCENE_CONFIG } from './sceneConfig';
 
 /** Maps baked by `scripts/assets/bake_surface_maps.py`, in `public/textures/` */
 const SURFACE_MAPS = ['lathe', 'metal-detail'] as const;
+/** Studio rendered and prefiltered by `scripts/assets/bake_studio_env.py` */
+const ENV_MAP = 'studio-env';
 
 const _axis = new THREE.Vector3();
 const _local = new THREE.Vector3();
@@ -92,7 +94,7 @@ export class CymbalScene implements SceneController {
       { premultiplyAlpha: 'none', colorSpaceConversion: 'none' },
       1
     );
-    for (const id of SURFACE_MAPS) {
+    for (const id of [...SURFACE_MAPS, ENV_MAP]) {
       this.engine.assets.queueImageBitmap(
         id,
         `${this.engine.settings.assetsBaseUrl}textures/${id}.png`,
@@ -100,6 +102,21 @@ export class CymbalScene implements SceneController {
         1
       );
     }
+  }
+
+  /** The studio atlas: its levels are laid out by hand, so no mips and no wrapping. */
+  private createEnvMap(): THREE.Texture {
+    const map = new THREE.Texture(this.engine.assets.get<ImageBitmap>(ENV_MAP));
+    map.colorSpace = THREE.NoColorSpace;
+    map.wrapS = THREE.ClampToEdgeWrapping;
+    map.wrapT = THREE.ClampToEdgeWrapping;
+    map.minFilter = THREE.LinearFilter;
+    map.magFilter = THREE.LinearFilter;
+    map.generateMipmaps = false;
+    map.flipY = false;
+    map.needsUpdate = true;
+    this.surfaceMaps.push(map);
+    return map;
   }
 
   /** A tiling, mip-mapped data texture from a baked map. */
@@ -134,7 +151,7 @@ export class CymbalScene implements SceneController {
       hammerTexel: this.hammerBake.texel,
       latheMap: this.createSurfaceMap('lathe'),
       detailMap: this.createSurfaceMap('metal-detail'),
-      studio: SCENE_CONFIG.studio,
+      envMap: this.createEnvMap(),
     });
     this.surface.setLook(
       SCENE_CONFIG.studio.gain,

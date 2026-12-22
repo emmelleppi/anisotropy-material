@@ -27,7 +27,8 @@
     "preview": "vite preview --host",
     "bake": "node scripts/forge-bake.mjs",
     "bake:presets": "node scripts/forge-bake.mjs --list-presets",
-    "bake:maps": "/Applications/Blender.app/Contents/MacOS/Blender -b --python scripts/assets/bake_surface_maps.py"
+    "bake:maps": "/Applications/Blender.app/Contents/MacOS/Blender -b --python scripts/assets/bake_surface_maps.py",
+    "bake:env": "/Applications/Blender.app/Contents/MacOS/Blender -b --python scripts/assets/bake_studio_env.py"
   },
   "dependencies": {
     "three": "0.187.0",
