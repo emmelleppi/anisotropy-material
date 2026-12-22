@@ -1,5 +1,7 @@
 import './styles/main.css';
 import { ThreeWebGPUBackend } from '@backends/three-webgpu/ThreeWebGPUBackend';
+import { ConfiguratorStore } from '@configurator/ConfiguratorStore';
+import { specFromQuery, specToQuery } from '@configurator/urlState';
 import { Engine } from '@core/Engine';
 import { CymbalScene } from '@scenes/CymbalScene';
 
@@ -15,7 +17,13 @@ async function bootstrap(): Promise<void> {
 
   const backend = new ThreeWebGPUBackend();
   const engine = new Engine({ canvas, backend });
-  const scene = new CymbalScene(engine, backend);
+  // The cymbal lives in the query string, so any configuration is a shareable link
+  const store = new ConfiguratorStore(specFromQuery(window.location.search));
+  store.onChange.add((spec) => {
+    const query = specToQuery(spec, window.location.search);
+    window.history.replaceState(null, '', `${window.location.pathname}${query}`);
+  });
+  const scene = new CymbalScene(engine, backend, store);
 
   if (engine.settings.hideUi) {
     document.querySelector<HTMLElement>('.overlay-hint')?.style.setProperty('display', 'none');
@@ -41,6 +49,7 @@ async function bootstrap(): Promise<void> {
   if (import.meta.hot) {
     import.meta.hot.dispose(() => {
       engine.dispose();
+      store.dispose();
     });
   }
 }

@@ -16,7 +16,7 @@ Valori estetici approvati: `src/scenes/sceneConfig.ts`. Non si toccano durante r
 ## Stato
 
 - [x] **Fase 0 — Migrazione**: rimossi React/r3f/drei/leva/postprocessing/mikktspace/glslify; progetto riallineato al template; shader GLSL portato in TSL (`src/scenes/cymbalMaterial.ts`).
-- [ ] Fase 1 — Modello dati e geometria parametrica
+- [x] **Fase 1 — Modello dati e geometria parametrica**: `src/configurator/` (spec, catalogo, profilo, stato in URL, store) e `src/scenes/cymbal/geometry.ts`. Controlli di forma sotto `?debug`; il materiale è ancora quello ereditato.
 - [ ] Fase 2 — Materiale "da fabbrica"
 - [ ] Fase 3 — UI del configuratore
 - [ ] Fase 4 — Contesto ed extra
@@ -39,7 +39,8 @@ La ricerca (fonti in fondo) dice che non esiste oggi un configuratore di piatti 
 src/configurator/        puro TypeScript, zero import di three (testabile con node --test)
   CymbalSpec.ts          il modello dati: tutte le scelte dell'utente
   catalog.ts             leghe, tipi, classi di peso, preset
-  derive.ts              spec → profilo, spessori, peso in grammi, descrittori sonori
+  profile.ts             spec → forma fisica (profilo, spessori, massa) e sezione da rivoluzionare
+  ConfiguratorStore.ts   stato corrente + Signal di cambiamento
   urlState.ts            spec ⇄ query string compatta (link condivisibile)
   hammering.ts           seed + parametri → lista di colpi (posizione, raggio, profondità, ellisse)
 src/scenes/
@@ -68,7 +69,7 @@ Unità reali (metri, grammi), così pesi e spessori sono verificabili.
 | Foro | 12,7 mm (1/2") | |
 | China | flangia esterna rivolta verso l'alto | |
 
-- `derive.ts` calcola lo spessore dal peso scelto (massa = volume del solido di rivoluzione × densità) e viceversa, e mostra i grammi nel riepilogo.
+- `profile.ts` calcola lo spessore dal peso scelto (massa = volume del solido di rivoluzione × densità) e viceversa, e mostra i grammi nel riepilogo.
 - Geometria: profilo 2D campionato fitto e ruotato; facce superiore e inferiore separate dallo spessore reale, bordo arrotondato, foro centrale. La tangente è analitica (direzione circonferenziale), niente attributo tangent e niente mikktspace.
 - Test unitari: profilo continuo, peso entro la classe per ogni combinazione tipo/diametro, round trip della query string.
 

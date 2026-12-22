@@ -21,6 +21,7 @@ export default defineConfig({
       '@backends': resolve(rootDir, 'src/engine/backends'),
       '@debug': resolve(rootDir, 'src/engine/debug'),
       '@scenes': resolve(rootDir, 'src/scenes'),
+      '@configurator': resolve(rootDir, 'src/configurator'),
     },
   },
   server: {

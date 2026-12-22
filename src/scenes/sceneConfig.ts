@@ -9,19 +9,24 @@ export const SCENE_CONFIG = {
   palette: {
     background: 0x000000,
   },
+  /** Metres: the cymbal is modelled at real size */
   camera: {
-    fov: 60,
-    position: { x: 0, y: 0, z: 2 },
+    fov: 40,
+    position: { x: 0, y: 0.52, z: 0.62 },
+    near: 0.01,
+    far: 20,
+    minDistance: 0.08,
+    maxDistance: 3,
     zoomSpeed: 0.75,
   },
   keyLight: {
-    position: { x: 5, y: 2, z: 2 },
+    position: { x: 2, y: 3, z: -2.5 },
     color: 0xffffff,
     intensity: 1,
   },
   cymbal: {
-    radius: 1,
-    segments: 128,
+    desktopDetail: { radialSamples: 160, angularSegments: 256 },
+    mobileDetail: { radialSamples: 96, angularSegments: 160 },
     color: 0xdaa520,
     roughness: 0.5,
     anisotropy: 1,

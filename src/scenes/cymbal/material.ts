@@ -12,13 +12,13 @@ import {
   Fn,
   float,
   floor,
-  frontFacing,
   length,
   max,
   min,
   mix,
   modelWorldMatrix,
   normalize,
+  normalWorld,
   positionWorld,
   pow,
   reflect,
@@ -113,23 +113,21 @@ function equirectUv(dir: Vec3Node): Vec2Node {
  * (Filament anisotropic GGX + bent-normal split-sum IBL on an RGBM mip atlas).
  * Metalness is always 1: `color` is the specular F0 and there is no diffuse lobe.
  *
- * The mesh is expected to be a flat disc in its local XY plane facing +Z, so the tangent frame
- * is derived from the model matrix instead of a per-vertex tangent attribute.
+ * The mesh is expected to carry top-down planar UVs (see `geometry.ts`); the tangent frame is
+ * derived from them analytically instead of a per-vertex tangent attribute.
  */
 export function createCymbalMaterial(
   tex: CymbalMaterialTextures,
   u: CymbalMaterialUniforms
 ): THREE.MeshBasicNodeMaterial {
   const material = new THREE.MeshBasicNodeMaterial();
-  material.side = THREE.DoubleSide;
 
   material.colorNode = Fn(() => {
-    const face = select(frontFacing, float(1.0), float(-1.0));
+    // Tangent frame of the top-down planar UVs: U runs along the model X axis
     const axisX = normalize(modelWorldMatrix.mul(vec4(1.0, 0.0, 0.0, 0.0)).xyz);
-    const axisZ = normalize(modelWorldMatrix.mul(vec4(0.0, 0.0, 1.0, 0.0)).xyz);
-    const geoN = axisZ.mul(face);
-    const geoT = axisX.mul(face);
-    const geoB = normalize(cross(axisZ, axisX)).mul(face);
+    const geoN = normalize(normalWorld).toVar();
+    const geoT = normalize(axisX.sub(geoN.mul(dot(axisX, geoN)))).toVar();
+    const geoB = cross(geoN, geoT);
 
     const mapUv = uv().mul(u.repeat);
 

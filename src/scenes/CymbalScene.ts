@@ -1,9 +1,14 @@
 import type { ThreeWebGPUBackend } from '@backends/three-webgpu/ThreeWebGPUBackend';
+import type { ConfiguratorStore } from '@configurator/ConfiguratorStore';
+import type { CymbalSpec } from '@configurator/CymbalSpec';
+import { BELL_SHAPES, CYMBAL_TYPES, WEIGHT_CLASSES } from '@configurator/catalog';
+import { type CymbalShape, deriveShape } from '@configurator/profile';
 import type { Engine } from '@core/Engine';
 import type { FrameContext, SceneController } from '@core/Types';
 import { uniform } from 'three/tsl';
 import * as THREE from 'three/webgpu';
-import { type CymbalMaterialTextures, createCymbalMaterial } from './cymbalMaterial';
+import { createCymbalGeometry } from './cymbal/geometry';
+import { type CymbalMaterialTextures, createCymbalMaterial } from './cymbal/material';
 import { SCENE_CONFIG } from './sceneConfig';
 
 const TEXTURES = {
@@ -25,15 +30,24 @@ const TILED: Record<TextureKey, boolean> = {
   anisotropyRotation: true,
 };
 
+const listOptions = (labels: Record<string, string | { label: string }>): Record<string, string> =>
+  Object.fromEntries(Object.entries(labels).map(([id, v]) => [typeof v === 'string' ? v : v.label, id]));
+
 /**
- * Orbitable cymbal viewer: a single disc shaded by a custom anisotropic-metal `NodeMaterial`
- * (no Three.js PBR materials or lights). Surface parameters are live-tunable under `?debug`.
+ * Orbitable cymbal viewer. The cymbal is a solid of revolution rebuilt from the `ConfiguratorStore`
+ * spec whenever it changes, shaded by a custom anisotropic-metal `NodeMaterial`
+ * (no Three.js PBR materials or lights). Shape and surface are live-tunable under `?debug`.
  */
 export class CymbalScene implements SceneController {
   private readonly engine: Engine;
   private readonly backend: ThreeWebGPUBackend;
 
+  private readonly store: ConfiguratorStore;
+
   private readonly root = new THREE.Group();
+  private mesh: THREE.Mesh | null = null;
+  private shape: CymbalShape;
+  private unsubscribe: (() => void) | null = null;
 
   private readonly uColor = uniform(new THREE.Color(SCENE_CONFIG.cymbal.color));
   private readonly uRoughness = uniform(SCENE_CONFIG.cymbal.roughness);
@@ -53,9 +67,11 @@ export class CymbalScene implements SceneController {
 
   private readonly disposables: Array<{ dispose(): void }> = [];
 
-  constructor(engine: Engine, backend: ThreeWebGPUBackend) {
+  constructor(engine: Engine, backend: ThreeWebGPUBackend, store: ConfiguratorStore) {
     this.engine = engine;
     this.backend = backend;
+    this.store = store;
+    this.shape = deriveShape(store.spec);
   }
 
   preInit(): void {
@@ -100,7 +116,6 @@ export class CymbalScene implements SceneController {
       this.disposables.push(tex);
     }
 
-    const geometry = new THREE.CircleGeometry(SCENE_CONFIG.cymbal.radius, SCENE_CONFIG.cymbal.segments);
     const material = createCymbalMaterial(textures, {
       color: this.uColor.rgb,
       roughness: this.uRoughness,
@@ -110,8 +125,10 @@ export class CymbalScene implements SceneController {
       lightPosition: this.uLightPosition,
       lightColor: this.uLightColor.rgb,
     });
-    this.root.add(new THREE.Mesh(geometry, material));
-    this.disposables.push(geometry, material);
+    this.mesh = new THREE.Mesh(this.buildGeometry(), material);
+    this.root.add(this.mesh);
+    this.disposables.push(material);
+    this.unsubscribe = this.store.onChange.add(() => this.rebuild());
 
     this.backend.defaultPostProfile.blend(SCENE_CONFIG.postProfile, 1);
     this.backend.scene.background = new THREE.Color(SCENE_CONFIG.palette.background);
@@ -121,9 +138,27 @@ export class CymbalScene implements SceneController {
     this.setupDebugGui();
   }
 
+  private buildGeometry(): THREE.BufferGeometry {
+    const detail = this.engine.capabilities.isMobile
+      ? SCENE_CONFIG.cymbal.mobileDetail
+      : SCENE_CONFIG.cymbal.desktopDetail;
+    return createCymbalGeometry(this.shape, detail);
+  }
+
+  /** Runs on configuration changes only, never per frame. */
+  private rebuild(): void {
+    this.shape = deriveShape(this.store.spec);
+    if (!this.mesh) return;
+    this.mesh.geometry.dispose();
+    this.mesh.geometry = this.buildGeometry();
+    this.backend.resetTemporalHistory();
+  }
+
   private setupCamera(): void {
     const rig = this.backend.cameraRig;
-    const { fov, position, zoomSpeed } = SCENE_CONFIG.camera;
+    const { fov, position, zoomSpeed, near, far, minDistance, maxDistance } = SCENE_CONFIG.camera;
+    rig.camera.near = near;
+    rig.camera.far = far;
     rig.baseFov = fov;
     rig.basePosition.set(position.x, position.y, position.z);
     rig.target.set(0, 0, 0);
@@ -134,6 +169,8 @@ export class CymbalScene implements SceneController {
     // A configurator is always orbitable, not only under `?debug`
     const orbit = rig.enableOrbitControls(this.engine.canvas);
     orbit.zoomSpeed = zoomSpeed;
+    orbit.minDistance = minDistance;
+    orbit.maxDistance = maxDistance;
     orbit.target.copy(rig.target);
     orbit.update();
   }
@@ -142,7 +179,9 @@ export class CymbalScene implements SceneController {
     const gui = this.engine.debugGui;
     if (!gui) return;
 
-    const folder = gui.addFolder('05 · Cymbal', true);
+    this.setupSpecGui();
+
+    const folder = gui.addFolder('06 · Surface', true);
     if (!folder) return;
 
     const state = {
@@ -179,11 +218,54 @@ export class CymbalScene implements SceneController {
       });
   }
 
+  private setupSpecGui(): void {
+    const gui = this.engine.debugGui;
+    const folder = gui?.addFolder('05 · Cymbal', true);
+    if (!gui || !folder) return;
+
+    const state: CymbalSpec = { ...this.store.spec };
+    const info = { mass: '', thickness: '' };
+    const describe = (): void => {
+      const s = this.shape;
+      info.mass = `${Math.round(s.mass * 1000)} g`;
+      info.thickness = `${(s.centerThickness * 1000).toFixed(2)} → ${(s.edgeThickness * 1000).toFixed(2)} mm`;
+    };
+    describe();
+
+    const bind = <K extends keyof CymbalSpec>(key: K, params: Record<string, unknown>): void => {
+      folder.addBinding(state, key, params).on('change', (ev) => {
+        this.store.update({ [key]: ev.value } as Partial<CymbalSpec>);
+      });
+    };
+    const slider = { min: 0, max: 1, step: 0.01 };
+    bind('type', { label: 'Type', options: listOptions(CYMBAL_TYPES) });
+    bind('diameter', { label: 'Diameter (in)', min: 6, max: 24, step: 1 });
+    bind('weight', { label: 'Weight', options: listOptions(WEIGHT_CLASSES) });
+    bind('bellShape', { label: 'Bell', options: listOptions(BELL_SHAPES) });
+    bind('bellSize', { label: 'Bell Size', ...slider });
+    bind('bellHeight', { label: 'Bell Height', ...slider });
+    bind('profile', { label: 'Profile', ...slider });
+    bind('taper', { label: 'Taper', ...slider });
+    folder.addBinding(info, 'mass', { label: 'Mass', readonly: true });
+    folder.addBinding(info, 'thickness', { label: 'Thickness', readonly: true });
+
+    // The store clamps values and resets fields on a type change: mirror it back into the panel
+    this.store.onChange.add((spec) => {
+      Object.assign(state, spec);
+      describe();
+      gui.instance?.refresh();
+    });
+  }
+
   update(ctx: FrameContext): void {
     this.backend.cameraRig.update(ctx.dt, this.engine.input);
   }
 
   dispose(): void {
+    this.unsubscribe?.();
+    this.unsubscribe = null;
+    this.mesh?.geometry.dispose();
+    this.mesh = null;
     this.backend.scene.remove(this.root);
     this.root.clear();
     this.backend.scene.background = null;

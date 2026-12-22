@@ -2,7 +2,7 @@
 
 Configuratore 3D di piatti per batteria in **Vite + TypeScript (strict) + Three.js WebGPU / TSL**, costruito sul template `emmelleppi-template` (core agnostico rispetto al backend GPU, fallback WebGL2 automatico).
 
-Stato attuale: un piatto orbitabile con metallo anisotropo custom in TSL (`src/scenes/cymbalMaterial.ts`), porting del vecchio shader GLSL. Vincoli di stack e piano dei lavori in [`docs/PROJECT_SPEC.md`](docs/PROJECT_SPEC.md).
+Stato attuale: un piatto parametrico a dimensioni reali (tipo, diametro, peso, campana, profilo, rastremazione), orbitabile e descritto per intero dalla query string, ad esempio `/?type=china` o `/?type=ride&size=22&weight=heavy`. Il materiale è ancora il porting TSL del vecchio shader GLSL. Vincoli di stack e piano dei lavori in [`docs/PROJECT_SPEC.md`](docs/PROJECT_SPEC.md).
 
 ## Quick Start
 
@@ -40,7 +40,9 @@ Apri `http://localhost:3000/?debug&stats` per attivare Tweakpane + OrbitControls
 - `src/engine/ui/` — `BmFontLayout` (motore layout MSDF/BMFont backend-agnostic)
 - `src/engine/backends/` — contratto `RenderBackend` + `three-webgpu/` (`ThreeWebGPUBackend`, `post/` 100% custom: `PostStack`, Jimenez Karis `bloom`, 512² SRAM `fftBloom`, `lensFlare`, 2-pass `bokeh`, 0-mat4 `gtao`, zero-copy ping-pong `traa`, `fxaa` Lottes, `mastering` AgX/ACES/Neutral + CAS-lite + PCG32 grain + TPDF IGN dither; `ui3d/` `MsdfText` & `SdfPanel` in puro `NodeMaterial`; `MaterialRegistry`, `GltfAssetLoader` con `stripMaterials` & Forge `AssetManifest`, `EnvironmentHelper`, `CameraRig`, `deferDestroy`, `setupDefaultGui`, nodi TSL)
 - `src/scenes/CymbalScene.ts` — scena del configuratore (camera orbitabile, texture, controlli `?debug`)
-- `src/scenes/cymbalMaterial.ts` — metallo anisotropo in TSL (GGX anisotropo Filament + IBL split-sum su atlas RGBM)
+- `src/scenes/cymbal/geometry.ts` — solido di rivoluzione con spessore, bordo e foro
+- `src/scenes/cymbal/material.ts` — metallo anisotropo in TSL (GGX anisotropo Filament + IBL split-sum su atlas RGBM)
+- `src/configurator/` — modello dati del piatto, senza dipendenze GPU: spec, catalogo, forma fisica, stato in URL
 - `src/scenes/sceneConfig.ts` — valori estetici approvati
 
 ## Scripts

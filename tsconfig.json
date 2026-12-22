@@ -25,7 +25,8 @@
       "@media/*": ["./src/engine/media/*"],
       "@backends/*": ["./src/engine/backends/*"],
       "@debug/*": ["./src/engine/debug/*"],
-      "@scenes/*": ["./src/scenes/*"]
+      "@scenes/*": ["./src/scenes/*"],
+      "@configurator/*": ["./src/configurator/*"]
     }
   },
   "include": ["src", "vite.config.ts"]
