@@ -6,8 +6,8 @@
 |---|---|
 | `backend` | `three-webgpu` (Three.js 0.187 `WebGPURenderer`, fallback WebGL2 automatico) |
 | `shaderLanguage` | TSL (`three/tsl`), solo `THREE.NodeMaterial` custom; nessun materiale PBR né `THREE.Light` |
-| `assetFormat` | 100% procedurale: geometria di rivoluzione generata a runtime, mappe cotte a runtime in `RenderTarget`. Texture ausiliarie PNG/JPG (LUT BRDF, atlas IBL RGBM, blue noise) |
-| `colorPipeline` | HDR lineare → `PostStack` (bloom pyramid, AgX, SMAA) → sRGB |
+| `assetFormat` | 100% procedurale: geometria di rivoluzione generata a runtime, martellatura cotta a runtime in `RenderTarget`, luce da studio analitica. Unica texture: il blue noise del `PostStack`. Nessun asset del vecchio progetto |
+| `colorPipeline` | HDR lineare → `PostStack` (bloom pyramid, Khronos PBR Neutral, SMAA) → sRGB. Neutral e non AgX perché conserva la tinta della lega nelle alte luci |
 | `allowedDependencies` | runtime: `three`. Dev: `tweakpane`, `vite`, `typescript`, `@biomejs/biome`. Ogni altra dipendenza va approvata |
 | `goldenCheckUrl` | `/?fixTime=2.5&hideUi&dpr=1` (`pnpm golden`) |
 
@@ -17,7 +17,7 @@ Valori estetici approvati: `src/scenes/sceneConfig.ts`. Non si toccano durante r
 
 - [x] **Fase 0 — Migrazione**: rimossi React/r3f/drei/leva/postprocessing/mikktspace/glslify; progetto riallineato al template; shader GLSL portato in TSL (`src/scenes/cymbalMaterial.ts`).
 - [x] **Fase 1 — Modello dati e geometria parametrica**: `src/configurator/` (spec, catalogo, profilo, stato in URL, store) e `src/scenes/cymbal/geometry.ts`. Controlli di forma sotto `?debug`; il materiale è ancora quello ereditato.
-- [ ] Fase 2 — Materiale "da fabbrica"
+- [x] **Fase 2 — Materiale "da fabbrica"**: lega, martellatura, tornitura e finitura guidano un `NodeMaterial` senza texture di superficie (`src/scenes/cymbal/material.ts`, `hammerBake.ts`, `src/configurator/hammering.ts`, `surface.ts`). Rimandati: finitura dual come preset, velatura colorata, lacca trasparente, iridescenza da diffrazione, area light LTC.
 - [ ] Fase 3 — UI del configuratore
 - [ ] Fase 4 — Contesto ed extra
 - [ ] Fase 5 — Suono
@@ -43,11 +43,12 @@ src/configurator/        puro TypeScript, zero import di three (testabile con no
   ConfiguratorStore.ts   stato corrente + Signal di cambiamento
   urlState.ts            spec ⇄ query string compatta (link condivisibile)
   hammering.ts           seed + parametri → lista di colpi (posizione, raggio, profondità, ellisse)
+  surface.ts             spec → parametri del materiale (F0, rugosità, solchi per faccia)
 src/scenes/
   CymbalScene.ts         orchestrazione: spec → geometria, bake, uniform, camera
   cymbal/geometry.ts     profilo → BufferGeometry di rivoluzione (sopra, sotto, bordo, foro)
   cymbal/material.ts     NodeMaterial TSL
-  cymbal/surfaceBake.ts  colpi → mappa altezza/normale/varianza in RenderTarget
+  cymbal/hammerBake.ts   colpi → mappa di profondità in RenderTarget (quad istanziati, blending MAX)
 src/ui/                  UI HTML di produzione (passi, preset, riepilogo)
 src/audio/               sintesi modale offline (Fase 5)
 ```
@@ -75,7 +76,13 @@ Unità reali (metri, grammi), così pesi e spessori sono verificabili.
 
 ## Fase 2 — Materiale "da fabbrica"
 
-Sostituisce le tre texture ereditate (`anisotropy.jpg`, `anisotropy-rotation.jpg`, `hammer-normal.jpg`), che ripetono un motivo a ventaglio non legato a nessuna lavorazione reale.
+Ha sostituito tutte le texture ereditate. Come è realizzato:
+
+- **Martellatura**: i colpi vengono stampati in una mappa di profondità dall'alto; il materiale ne ricava la pendenza. Profondità positiva con blending MAX, perché three azzera i valori negativi in uscita da un materiale.
+- **Tornitura**: spirale analitica nel raggio. Quando un solco scende sotto il pixel smette di inclinare la normale e la sua varianza allarga il lobo GGX radiale, quindi non fa moiré.
+- **Ossido**: dove il tornio non è passato (zone grezze, fondo delle fossette profonde) resta la crosta scura.
+- **Luce**: studio di softbox analitici valutato lungo 9 direzioni attraverso i solchi; niente environment map né LUT.
+- **Viste**: `?view=hero|top|bell|edge|profile|under`, in raggi del piatto.
 
 **Lega** — cambia il colore F0: più stagno, metallo più pallido e meno rosso.
 

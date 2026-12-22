@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Drives the ?debug panel of the demo scene in headless Chrome:
+ * Drives the ?debug panel of the cymbal scene in headless Chrome:
  * - an optional pass switched off stops running and keeps its values, and a profile can still raise `auto` passes
  * - a look preset saved, reset and loaded again, also after a reload, gives the same file and the same frame
  */
@@ -48,7 +48,7 @@ try {
   await page('select', 'Grade', 'ToneMap', 'ACES');
   await page('type', 'Grade', 'Saturation', 1.15);
   await page('type', 'Mastering', 'Vignette', 0.8);
-  await page('type', 'Demo Scene', 'Time Scale', 2);
+  await page('type', 'Studio Look', 'Studio Gain', 2);
   const edited = { file: await page('save'), frame: await page('frame') };
   assert.equal(JSON.parse(edited.file).profile.saturation, 1.15, 'The file has slider rounding noise');
   assert.notEqual(edited.frame, initial.frame);

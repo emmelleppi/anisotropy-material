@@ -1,4 +1,14 @@
-import type { BellShape, CymbalSpec, CymbalType, WeightClass } from './CymbalSpec';
+import type {
+  Alloy,
+  BellShape,
+  CymbalSpec,
+  CymbalType,
+  Finish,
+  HammerPattern,
+  LatheCoverage,
+  LatheStyle,
+  WeightClass,
+} from './CymbalSpec';
 
 export const INCH = 0.0254;
 
@@ -19,6 +29,11 @@ export const WEIGHT_CLASS_IDS = [
   'extraHeavy',
 ] as const;
 export const BELL_SHAPE_IDS = ['round', 'flat', 'cone', 'none'] as const;
+export const ALLOY_IDS = ['b20', 'b15', 'b12', 'b10', 'b8', 'brass', 'nickelSilver'] as const;
+export const HAMMER_PATTERN_IDS = ['none', 'hand', 'rings', 'spokes'] as const;
+export const LATHE_STYLE_IDS = ['none', 'fine', 'traditional', 'wide', 'skim'] as const;
+export const LATHE_COVERAGE_IDS = ['full', 'edge', 'bands'] as const;
+export const FINISH_IDS = ['traditional', 'brilliant', 'sandblasted', 'patina'] as const;
 
 /**
  * Mass in grams of a 20" cymbal at the middle of each weight class
@@ -34,6 +49,27 @@ export const WEIGHT_CLASSES: Record<WeightClass, { label: string; grams20: numbe
   extraHeavy: { label: 'Extra heavy', grams20: 3100 },
 };
 
+type ShapeDefaults = Pick<
+  CymbalSpec,
+  'diameter' | 'weight' | 'bellShape' | 'bellSize' | 'bellHeight' | 'profile' | 'taper'
+>;
+
+/** How the metal is worked. Shared by every type, and kept when the type changes. */
+export const SURFACE_DEFAULTS: Omit<CymbalSpec, 'type' | keyof ShapeDefaults> = {
+  alloy: 'b20',
+  hammerPattern: 'hand',
+  hammerDensity: 0.5,
+  hammerSize: 0.4,
+  hammerDepth: 0.4,
+  hammerBell: false,
+  hammerSeed: 1,
+  latheTop: 'traditional',
+  latheBottom: 'traditional',
+  latheCoverage: 'full',
+  latheRawBell: false,
+  finish: 'traditional',
+};
+
 export interface CymbalTypeInfo {
   label: string;
   /** Allowed diameters in whole inches */
@@ -41,7 +77,7 @@ export interface CymbalTypeInfo {
   maxDiameter: number;
   /** Outer band turned upwards, as a fraction of the radius (china only) */
   flange: number;
-  defaults: Omit<CymbalSpec, 'type'>;
+  defaults: ShapeDefaults;
 }
 
 export const CYMBAL_TYPES: Record<CymbalType, CymbalTypeInfo> = {
@@ -140,3 +176,95 @@ export const SHAPE_RANGES = {
   /** Edge thickness / centre thickness, from no taper to a strongly tapered crash. */
   edgeThicknessRatio: [1, 0.45],
 } as const satisfies Record<string, readonly [number, number]>;
+
+/**
+ * Specular colour (F0, linear sRGB) of the clean metal. More tin makes bronze paler and less red.
+ * Copper-based values are estimates to tune against photographs: no measured data was sourced.
+ */
+export const ALLOYS: Record<Alloy, { label: string; f0: readonly [number, number, number] }> = {
+  b20: { label: 'B20 bell bronze (80/20)', f0: [0.92, 0.74, 0.46] },
+  b15: { label: 'B15 (85/15)', f0: [0.93, 0.72, 0.43] },
+  b12: { label: 'B12 (88/12)', f0: [0.94, 0.7, 0.41] },
+  b10: { label: 'B10 (90/10)', f0: [0.945, 0.67, 0.39] },
+  b8: { label: 'B8 (92/8)', f0: [0.95, 0.63, 0.36] },
+  brass: { label: 'Brass', f0: [0.91, 0.78, 0.36] },
+  nickelSilver: { label: 'Nickel silver', f0: [0.72, 0.69, 0.62] },
+};
+
+export const HAMMER_PATTERNS: Record<HammerPattern, string> = {
+  none: 'None (pressed)',
+  hand: 'Hand, irregular',
+  rings: 'Machine, concentric rings',
+  spokes: 'Machine, radial spokes',
+};
+
+/**
+ * Lathing styles as two superimposed groove trains: the tonal grooves and a broader wave.
+ * `pitch` in metres, `slope` as the peak surface slope of the groove wall, `skip` as the hammer-mark
+ * depth in metres below which the tool rides over a dimple and leaves it raw.
+ * Pitches are working estimates: no measured groove geometry was sourced.
+ */
+export const LATHE_STYLES: Record<
+  LatheStyle,
+  { label: string; pitch: number; slope: number; wavePitch: number; waveSlope: number; skip: number }
+> = {
+  none: { label: 'Unlathed (raw)', pitch: 0.001, slope: 0, wavePitch: 0.005, waveSlope: 0, skip: 0 },
+  fine: {
+    label: 'Fine (pinpoint)',
+    pitch: 0.00035,
+    slope: 0.1,
+    wavePitch: 0.004,
+    waveSlope: 0.01,
+    skip: 0.0005,
+  },
+  traditional: {
+    label: 'Traditional',
+    pitch: 0.0008,
+    slope: 0.2,
+    wavePitch: 0.005,
+    waveSlope: 0.03,
+    skip: 0.0004,
+  },
+  wide: {
+    label: 'Wide blade',
+    pitch: 0.0013,
+    slope: 0.26,
+    wavePitch: 0.007,
+    waveSlope: 0.1,
+    skip: 0.0004,
+  },
+  skim: {
+    label: 'Skim (light pass)',
+    pitch: 0.0008,
+    slope: 0.14,
+    wavePitch: 0.005,
+    waveSlope: 0.02,
+    skip: 0.00008,
+  },
+};
+
+export const LATHE_COVERAGES: Record<LatheCoverage, string> = {
+  full: 'Full',
+  edge: 'Edge band, raw centre',
+  bands: 'Alternating bands',
+};
+
+export const FINISHES: Record<Finish, string> = {
+  traditional: 'Traditional',
+  brilliant: 'Brilliant',
+  sandblasted: 'Sandblasted',
+  patina: 'Patina',
+};
+
+/** Physical ranges of the normalised hammering sliders. Estimates: no measured mark geometry was sourced. */
+export const HAMMER_RANGES = {
+  /** Radius of a hammer mark in metres */
+  radius: [0.003, 0.012],
+  /** Depth of the deepest marks in metres */
+  depth: [0.00005, 0.0004],
+  /** Area of all marks over the hammered area; above 1 the marks overlap into clusters */
+  coverage: [0.15, 1.3],
+} as const satisfies Record<string, readonly [number, number]>;
+
+/** Upper bound on generated hammer blows, within the 1500–7000 reported for real cymbals. */
+export const MAX_HAMMER_BLOWS = 7000;

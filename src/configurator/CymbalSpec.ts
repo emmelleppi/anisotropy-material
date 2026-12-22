@@ -1,8 +1,24 @@
-import { BELL_SHAPE_IDS, CYMBAL_TYPE_IDS, CYMBAL_TYPES, WEIGHT_CLASS_IDS } from './catalog';
+import {
+  ALLOY_IDS,
+  BELL_SHAPE_IDS,
+  CYMBAL_TYPE_IDS,
+  CYMBAL_TYPES,
+  FINISH_IDS,
+  HAMMER_PATTERN_IDS,
+  LATHE_COVERAGE_IDS,
+  LATHE_STYLE_IDS,
+  SURFACE_DEFAULTS,
+  WEIGHT_CLASS_IDS,
+} from './catalog';
 
 export type CymbalType = (typeof CYMBAL_TYPE_IDS)[number];
 export type WeightClass = (typeof WEIGHT_CLASS_IDS)[number];
 export type BellShape = (typeof BELL_SHAPE_IDS)[number];
+export type Alloy = (typeof ALLOY_IDS)[number];
+export type HammerPattern = (typeof HAMMER_PATTERN_IDS)[number];
+export type LatheStyle = (typeof LATHE_STYLE_IDS)[number];
+export type LatheCoverage = (typeof LATHE_COVERAGE_IDS)[number];
+export type Finish = (typeof FINISH_IDS)[number];
 
 /**
  * Everything the user chooses about a cymbal. Shape sliders are normalised 0..1 and mapped onto
@@ -22,11 +38,33 @@ export interface CymbalSpec {
   profile: number;
   /** Thickness loss from bell to edge, none to strong */
   taper: number;
+
+  alloy: Alloy;
+  hammerPattern: HammerPattern;
+  /** Sparse to overlapping clusters */
+  hammerDensity: number;
+  /** Small peen to large hammer face */
+  hammerSize: number;
+  /** Shallow to deep marks */
+  hammerDepth: number;
+  /** Whether the bell is hammered too */
+  hammerBell: boolean;
+  /** Each seed is a different set of blows with the same character */
+  hammerSeed: number;
+  latheTop: LatheStyle;
+  latheBottom: LatheStyle;
+  /** Which part of the top is lathed; the bottom is always lathed in full */
+  latheCoverage: LatheCoverage;
+  /** Leaves the bell unlathed on the top */
+  latheRawBell: boolean;
+  finish: Finish;
 }
 
 export function createSpec(type: CymbalType = 'crash'): CymbalSpec {
-  return { type, ...CYMBAL_TYPES[type].defaults };
+  return { type, ...CYMBAL_TYPES[type].defaults, ...SURFACE_DEFAULTS };
 }
+
+export const MAX_SEED = 9999;
 
 const clamp01 = (value: unknown, fallback: number): number =>
   typeof value === 'number' && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : fallback;
@@ -39,6 +77,7 @@ export function normalizeSpec(input: Partial<Record<keyof CymbalSpec, unknown>>)
   const type = oneOf(CYMBAL_TYPE_IDS, input.type, 'crash');
   const info = CYMBAL_TYPES[type];
   const d = info.defaults;
+  const s = SURFACE_DEFAULTS;
   const diameter =
     typeof input.diameter === 'number' && Number.isFinite(input.diameter)
       ? Math.min(info.maxDiameter, Math.max(info.minDiameter, Math.round(input.diameter)))
@@ -52,18 +91,56 @@ export function normalizeSpec(input: Partial<Record<keyof CymbalSpec, unknown>>)
     bellHeight: clamp01(input.bellHeight, d.bellHeight),
     profile: clamp01(input.profile, d.profile),
     taper: clamp01(input.taper, d.taper),
+    alloy: oneOf(ALLOY_IDS, input.alloy, s.alloy),
+    hammerPattern: oneOf(HAMMER_PATTERN_IDS, input.hammerPattern, s.hammerPattern),
+    hammerDensity: clamp01(input.hammerDensity, s.hammerDensity),
+    hammerSize: clamp01(input.hammerSize, s.hammerSize),
+    hammerDepth: clamp01(input.hammerDepth, s.hammerDepth),
+    hammerBell: typeof input.hammerBell === 'boolean' ? input.hammerBell : s.hammerBell,
+    hammerSeed:
+      typeof input.hammerSeed === 'number' && Number.isFinite(input.hammerSeed)
+        ? Math.min(MAX_SEED, Math.max(0, Math.round(input.hammerSeed)))
+        : s.hammerSeed,
+    latheTop: oneOf(LATHE_STYLE_IDS, input.latheTop, s.latheTop),
+    latheBottom: oneOf(LATHE_STYLE_IDS, input.latheBottom, s.latheBottom),
+    latheCoverage: oneOf(LATHE_COVERAGE_IDS, input.latheCoverage, s.latheCoverage),
+    latheRawBell: typeof input.latheRawBell === 'boolean' ? input.latheRawBell : s.latheRawBell,
+    finish: oneOf(FINISH_IDS, input.finish, s.finish),
   };
 }
 
 export function specsEqual(a: CymbalSpec, b: CymbalSpec): boolean {
-  return (
-    a.type === b.type &&
-    a.diameter === b.diameter &&
-    a.weight === b.weight &&
-    a.bellShape === b.bellShape &&
-    a.bellSize === b.bellSize &&
-    a.bellHeight === b.bellHeight &&
-    a.profile === b.profile &&
-    a.taper === b.taper
-  );
+  for (const key of Object.keys(a) as Array<keyof CymbalSpec>) {
+    if (a[key] !== b[key]) return false;
+  }
+  return true;
+}
+
+/** Fields that set the shape of the solid. A change to any other field keeps the geometry. */
+export const SHAPE_FIELDS = [
+  'type',
+  'diameter',
+  'weight',
+  'bellShape',
+  'bellSize',
+  'bellHeight',
+  'profile',
+  'taper',
+] as const satisfies ReadonlyArray<keyof CymbalSpec>;
+
+/** Fields that decide where the hammer blows land, together with the shape. */
+export const HAMMER_FIELDS = [
+  'hammerPattern',
+  'hammerDensity',
+  'hammerSize',
+  'hammerBell',
+  'hammerSeed',
+] as const satisfies ReadonlyArray<keyof CymbalSpec>;
+
+export function fieldsDiffer(
+  a: CymbalSpec,
+  b: CymbalSpec,
+  fields: ReadonlyArray<keyof CymbalSpec>
+): boolean {
+  return fields.some((key) => a[key] !== b[key]);
 }

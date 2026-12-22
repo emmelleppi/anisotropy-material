@@ -1,5 +1,5 @@
 import { Signal } from '@core/Signal';
-import { type CymbalSpec, createSpec, normalizeSpec, specsEqual } from './CymbalSpec';
+import { type CymbalSpec, createSpec, normalizeSpec, SHAPE_FIELDS, specsEqual } from './CymbalSpec';
 
 /** Single source of truth for the cymbal being configured. */
 export class ConfiguratorStore {
@@ -15,10 +15,12 @@ export class ConfiguratorStore {
     return this.current;
   }
 
-  /** Applies a partial change. Switching type resets every field not given to the defaults of the new type. */
+  /** Applies a partial change. Switching type resets the shape to the defaults of the new type and keeps the surface. */
   update(patch: Partial<CymbalSpec>): void {
     const changesType = patch.type !== undefined && patch.type !== this.current.type;
-    const next = normalizeSpec(changesType ? patch : { ...this.current, ...patch });
+    const kept: Partial<CymbalSpec> = { ...this.current };
+    if (changesType) for (const field of SHAPE_FIELDS) delete kept[field];
+    const next = normalizeSpec({ ...kept, ...patch });
     if (specsEqual(next, this.current)) return;
     const previous = this.current;
     this.current = next;

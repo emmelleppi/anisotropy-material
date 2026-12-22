@@ -10,9 +10,32 @@ const KEYS = {
   bellHeight: 'bh',
   profile: 'pr',
   taper: 'tp',
+  alloy: 'alloy',
+  hammerPattern: 'hammer',
+  hammerDensity: 'hd',
+  hammerSize: 'hs',
+  hammerDepth: 'hp',
+  hammerBell: 'hb',
+  hammerSeed: 'seed',
+  latheTop: 'lathe',
+  latheBottom: 'under',
+  latheCoverage: 'cover',
+  latheRawBell: 'rawbell',
+  finish: 'finish',
 } as const satisfies Record<keyof CymbalSpec, string>;
 
-const NUMERIC = new Set<keyof CymbalSpec>(['diameter', 'bellSize', 'bellHeight', 'profile', 'taper']);
+const NUMERIC = new Set<keyof CymbalSpec>([
+  'diameter',
+  'bellSize',
+  'bellHeight',
+  'profile',
+  'taper',
+  'hammerDensity',
+  'hammerSize',
+  'hammerDepth',
+  'hammerSeed',
+]);
+const BOOLEAN = new Set<keyof CymbalSpec>(['hammerBell', 'latheRawBell']);
 
 /** Reads a spec from a query string. Missing or invalid keys take the defaults of the cymbal type. */
 export function specFromQuery(search: string): CymbalSpec {
@@ -21,7 +44,11 @@ export function specFromQuery(search: string): CymbalSpec {
   for (const field of Object.keys(KEYS) as Array<keyof CymbalSpec>) {
     const value = params.get(KEYS[field]);
     if (value === null || value === '') continue;
-    raw[field] = NUMERIC.has(field) ? Number(value) : value;
+    if (BOOLEAN.has(field)) {
+      if (value === '1' || value === '0') raw[field] = value === '1';
+    } else {
+      raw[field] = NUMERIC.has(field) ? Number(value) : value;
+    }
   }
   return normalizeSpec(raw);
 }
@@ -39,7 +66,15 @@ export function specToQuery(spec: CymbalSpec, search = ''): string {
     if (field !== 'type' && value === defaults[field]) {
       params.delete(key);
     } else {
-      params.set(key, typeof value === 'number' ? String(Number(value.toFixed(3))) : value);
+      const text =
+        typeof value === 'number'
+          ? String(Number(value.toFixed(3)))
+          : value === true
+            ? '1'
+            : value === false
+              ? '0'
+              : value;
+      params.set(key, text);
     }
   }
   if (spec.type === 'crash') params.delete(KEYS.type);

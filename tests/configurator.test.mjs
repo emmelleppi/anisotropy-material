@@ -8,6 +8,8 @@ let specs;
 let profile;
 let url;
 let ConfiguratorStore;
+let hammering;
+let surface;
 
 before(async () => {
   vite = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' });
@@ -15,6 +17,8 @@ before(async () => {
   specs = await vite.ssrLoadModule('/src/configurator/CymbalSpec.ts');
   profile = await vite.ssrLoadModule('/src/configurator/profile.ts');
   url = await vite.ssrLoadModule('/src/configurator/urlState.ts');
+  hammering = await vite.ssrLoadModule('/src/configurator/hammering.ts');
+  surface = await vite.ssrLoadModule('/src/configurator/surface.ts');
   ({ ConfiguratorStore } = await vite.ssrLoadModule('/src/configurator/ConfiguratorStore.ts'));
 });
 
@@ -183,5 +187,158 @@ describe('ConfiguratorStore', () => {
     store.update({ type: 'china' });
     assert.equal(seen.length, 2);
     assert.deepEqual(store.spec, specs.createSpec('china'));
+  });
+});
+
+describe('generateHammerBlows', () => {
+  const blowsOf = (patch) => {
+    const spec = { ...specs.createSpec('crash'), ...patch };
+    const shape = profile.deriveShape(spec);
+    return { spec, shape, blows: hammering.generateHammerBlows(spec, shape) };
+  };
+  const radii = ({ blows }) =>
+    Array.from({ length: blows.count }, (_, i) =>
+      Math.hypot(blows.data[i * hammering.BLOW_STRIDE], blows.data[i * hammering.BLOW_STRIDE + 1])
+    );
+
+  it('hammers the same cymbal for the same seed and a different one for another', () => {
+    const a = blowsOf({ hammerSeed: 7 }).blows;
+    const b = blowsOf({ hammerSeed: 7 }).blows;
+    const c = blowsOf({ hammerSeed: 8 }).blows;
+    assert.deepEqual(Array.from(a.data), Array.from(b.data));
+    assert.notDeepEqual(Array.from(a.data.slice(0, 12)), Array.from(c.data.slice(0, 12)));
+  });
+
+  it('keeps every blow on the metal, and off the bell unless asked', () => {
+    for (const hammerPattern of ['hand', 'rings', 'spokes']) {
+      for (const hammerBell of [false, true]) {
+        const run = blowsOf({ hammerPattern, hammerBell });
+        const rs = radii(run);
+        assert.ok(run.blows.count > 50, `${hammerPattern}: ${run.blows.count} blows`);
+        assert.ok(Math.max(...rs) < run.shape.radius, hammerPattern);
+        const inner = hammerBell ? run.shape.holeRadius : run.shape.bellRadius;
+        assert.ok(Math.min(...rs) > inner, `${hammerPattern} bell=${hammerBell}: ${Math.min(...rs)}`);
+        if (hammerBell)
+          assert.ok(Math.min(...rs) < run.shape.bellRadius, `${hammerPattern}: bell untouched`);
+      }
+    }
+  });
+
+  it('lands within the blow counts reported for real cymbals and never exceeds the cap', () => {
+    const typical = blowsOf({}).blows.count;
+    assert.ok(typical > 300 && typical < 7000, `${typical}`);
+    for (const type of catalog.CYMBAL_TYPE_IDS) {
+      const spec = {
+        ...specs.createSpec(type),
+        diameter: catalog.CYMBAL_TYPES[type].maxDiameter,
+        hammerDensity: 1,
+        hammerSize: 0,
+        hammerBell: true,
+      };
+      const blows = hammering.generateHammerBlows(spec, profile.deriveShape(spec));
+      assert.ok(blows.count <= catalog.MAX_HAMMER_BLOWS, `${type}: ${blows.count}`);
+      assert.equal(blows.data.length, blows.count * hammering.BLOW_STRIDE);
+    }
+  });
+
+  it('adds blows with density and spaces hand blows apart', () => {
+    const sparse = blowsOf({ hammerDensity: 0.1 }).blows.count;
+    const dense = blowsOf({ hammerDensity: 0.9 }).blows.count;
+    assert.ok(dense > sparse * 2, `${sparse} -> ${dense}`);
+
+    const { blows } = blowsOf({ hammerDensity: 0.3 });
+    let closest = Infinity;
+    for (let i = 0; i < blows.count; i++) {
+      for (let j = i + 1; j < blows.count; j++) {
+        const dx = blows.data[i * 6] - blows.data[j * 6];
+        const dz = blows.data[i * 6 + 1] - blows.data[j * 6 + 1];
+        closest = Math.min(closest, Math.hypot(dx, dz));
+      }
+    }
+    assert.ok(closest > blows.radius * 0.5, `closest pair ${closest} for radius ${blows.radius}`);
+  });
+
+  it('lays machine rings at constant radii', () => {
+    const run = blowsOf({ hammerPattern: 'rings' });
+    const rounded = new Set(radii(run).map((r) => Math.round(r * 500)));
+    // Many blows share few radii, unlike hand hammering
+    assert.ok(rounded.size < run.blows.count / 4, `${rounded.size} radii for ${run.blows.count} blows`);
+  });
+
+  it('returns no blows for a pressed cymbal', () => {
+    assert.equal(blowsOf({ hammerPattern: 'none' }).blows.count, 0);
+  });
+});
+
+describe('deriveSurface', () => {
+  const of = (patch) => surface.deriveSurface({ ...specs.createSpec(), ...patch });
+
+  it('makes bronze redder as the tin content drops', () => {
+    const redness = (alloy) => {
+      const [r, , b] = of({ alloy }).f0;
+      return r / b;
+    };
+    assert.ok(redness('b8') > redness('b12'));
+    assert.ok(redness('b12') > redness('b20'));
+    assert.ok(redness('nickelSilver') < redness('b20'));
+  });
+
+  it('keeps the lobe wider across the grooves than along them', () => {
+    for (const finish of catalog.FINISH_IDS) {
+      const s = of({ finish });
+      assert.ok(s.alphaRadial > s.alphaGroove, finish);
+    }
+  });
+
+  it('polishes a brilliant finish and softens its grooves', () => {
+    const traditional = of({});
+    const brilliant = of({ finish: 'brilliant' });
+    assert.ok(brilliant.alphaGroove < traditional.alphaGroove);
+    assert.ok(brilliant.alphaRadial < traditional.alphaRadial);
+    assert.ok(brilliant.top.slope < traditional.top.slope);
+  });
+
+  it('lathes each face on its own and limits coverage to the top', () => {
+    const s = of({ latheTop: 'none', latheBottom: 'fine', latheCoverage: 'bands', latheRawBell: true });
+    assert.equal(s.top.lathed, false);
+    assert.equal(s.bottom.lathed, true);
+    assert.equal(s.top.coverage, 2);
+    assert.equal(s.bottom.coverage, 0);
+    assert.equal(s.rawBell, true);
+    assert.ok(s.bottom.pitch < of({ latheBottom: 'wide' }).bottom.pitch);
+  });
+});
+
+describe('surface fields in the store and the link', () => {
+  it('keeps the metalwork when the type changes', () => {
+    const store = new ConfiguratorStore();
+    store.update({ alloy: 'b8', finish: 'brilliant', hammerSeed: 42, profile: 0.9 });
+    store.update({ type: 'ride' });
+    assert.deepEqual(store.spec, {
+      ...specs.createSpec('ride'),
+      alloy: 'b8',
+      finish: 'brilliant',
+      hammerSeed: 42,
+    });
+  });
+
+  it('round-trips the metalwork through the query string', () => {
+    const spec = {
+      ...specs.createSpec('china'),
+      alloy: 'brass',
+      hammerPattern: 'spokes',
+      hammerDensity: 0.83,
+      hammerSize: 0.07,
+      hammerDepth: 1,
+      hammerBell: true,
+      hammerSeed: 9999,
+      latheTop: 'skim',
+      latheBottom: 'none',
+      latheCoverage: 'edge',
+      latheRawBell: true,
+      finish: 'sandblasted',
+    };
+    assert.deepEqual(url.specFromQuery(url.specToQuery(spec)), spec);
+    assert.equal(url.specToQuery({ ...specs.createSpec(), latheRawBell: true }), '?rawbell=1');
   });
 });

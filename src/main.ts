@@ -16,7 +16,8 @@ async function bootstrap(): Promise<void> {
   const preloaderLabel = document.getElementById('preloader-label');
 
   const backend = new ThreeWebGPUBackend();
-  const engine = new Engine({ canvas, backend });
+  // Khronos PBR Neutral keeps the hue of the alloy in the highlights, where AgX would wash it out
+  const engine = new Engine({ canvas, backend, settings: { toneMapMode: 'neutral' } });
   // The cymbal lives in the query string, so any configuration is a shareable link
   const store = new ConfiguratorStore(specFromQuery(window.location.search));
   store.onChange.add((spec) => {

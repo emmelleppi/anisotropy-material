@@ -1,30 +1,36 @@
 import type { FloatNode, Vec2Node, Vec3Node } from '@backends/three-webgpu/tsl/commonNodes';
+import type { FaceSurface, SurfaceParams } from '@configurator/surface';
 import {
   abs,
-  asin,
   atan,
   cameraPosition,
   clamp,
-  cos,
   cross,
+  dFdx,
+  dFdy,
   dot,
   exp2,
   Fn,
   float,
   floor,
+  fract,
+  fwidth,
   length,
   max,
   min,
   mix,
   modelWorldMatrix,
   normalize,
-  normalWorld,
+  normalLocal,
+  positionLocal,
   positionWorld,
-  pow,
   reflect,
-  select,
   sin,
+  smoothstep,
+  sqrt,
+  step,
   texture,
+  uniform,
   uv,
   vec2,
   vec3,
@@ -32,186 +38,311 @@ import {
 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 
-const MIN_ROUGHNESS = 0.0525;
-/** Mip levels stacked vertically in the RGBM equirectangular specular atlas */
-const ENV_LODS = 6.0;
-const RGBM_MAX_RANGE = 6.0;
+const TWO_PI = Math.PI * 2;
 
-export interface CymbalMaterialTextures {
-  /** Split-sum BRDF LUT (x = scale, y = bias), stored with a 2.2 gamma */
-  brdfLut: THREE.Texture;
-  /** RGBM equirectangular specular environment, 6 mips stacked vertically */
-  envSpecular: THREE.Texture;
-  normal: THREE.Texture;
-  anisotropy: THREE.Texture;
-  anisotropyRotation: THREE.Texture;
+/** A rectangular softbox far from the cymbal, seen as a soft-edged window in direction space. */
+export interface StudioPanel {
+  /** Direction from the cymbal towards the centre of the panel */
+  direction: readonly [number, number, number];
+  /** Half extents as tangents of the half angles */
+  halfWidth: number;
+  halfHeight: number;
+  /** Linear colour */
+  color: number;
+  intensity: number;
 }
 
-export interface CymbalMaterialUniforms {
-  color: Vec3Node;
-  roughness: FloatNode;
-  anisotropy: FloatNode;
-  normalScale: FloatNode;
-  repeat: FloatNode;
-  lightPosition: Vec3Node;
-  lightColor: Vec3Node;
+export interface StudioLighting {
+  panels: readonly StudioPanel[];
+  /** Dim fill from the room, blended from floor to ceiling */
+  ceiling: number;
+  floor: number;
+  ambientIntensity: number;
 }
 
-const saturate = (x: FloatNode): FloatNode => clamp(x, 0.0, 1.0);
-
-/** Schlick Fresnel with the spherical gaussian approximation (Lagarde 2012). */
-function fresnelSchlick(f0: Vec3Node, f90: Vec3Node, product: FloatNode): Vec3Node {
-  const fresnel = exp2(product.mul(-5.55473).sub(6.98316).mul(product));
-  return f0.mul(fresnel.oneMinus()).add(f90.mul(fresnel));
+export interface CymbalMaterialOptions {
+  /** Height map from `HammerBake` */
+  hammerMap: THREE.Texture;
+  /** One texel of the height map in UV units */
+  hammerTexel: number;
+  studio: StudioLighting;
 }
 
-/** Anisotropic GGX normal distribution (Burley 2012). */
-function dGgxAnisotropic(
-  at: FloatNode,
-  ab: FloatNode,
-  toH: FloatNode,
-  boH: FloatNode,
-  noH: FloatNode
-): FloatNode {
-  const a2 = at.mul(ab);
-  const d = vec3(ab.mul(toH), at.mul(boH), a2.mul(noH));
-  const b2 = a2.div(max(dot(d, d), float(1e-7)));
-  return a2
-    .mul(b2)
-    .mul(b2)
-    .mul(1 / Math.PI);
-}
-
-/** Height-correlated anisotropic Smith visibility (Heitz 2014). */
-function vSmithGgxCorrelatedAnisotropic(
-  at: FloatNode,
-  ab: FloatNode,
-  toV: FloatNode,
-  boV: FloatNode,
-  toL: FloatNode,
-  boL: FloatNode,
-  noV: FloatNode,
-  noL: FloatNode
-): FloatNode {
-  const lambdaV = noL.mul(length(vec3(at.mul(toV), ab.mul(boV), noV)));
-  const lambdaL = noV.mul(length(vec3(at.mul(toL), ab.mul(boL), noL)));
-  return saturate(float(0.5).div(max(lambdaV.add(lambdaL), float(1e-5))));
-}
-
-function equirectUv(dir: Vec3Node): Vec2Node {
-  const u = atan(dir.z, dir.x)
-    .mul(1 / (2 * Math.PI))
-    .add(0.5);
-  const v = asin(clamp(dir.y, -1.0, 1.0))
-    .mul(1 / Math.PI)
-    .add(0.5);
-  return vec2(u, v);
+export interface CymbalMaterial {
+  material: THREE.MeshBasicNodeMaterial;
+  /** Updates uniforms only: no recompilation */
+  setSurface(surface: SurfaceParams): void;
+  /** `radius` and `bellRadius` in metres, `hammerDepth` in metres at relative depth 1 */
+  setDimensions(radius: number, bellRadius: number, hammerDepth: number): void;
+  /** `studioGain` scales every light; `hammerRelief` exaggerates hammer-mark slopes (1 = physical) */
+  setLook(studioGain: number, hammerRelief: number): void;
 }
 
 /**
- * Anisotropic metal for the cymbal surface, ported 1:1 from the original GLSL shader
- * (Filament anisotropic GGX + bent-normal split-sum IBL on an RGBM mip atlas).
- * Metalness is always 1: `color` is the specular F0 and there is no diffuse lobe.
- *
- * The mesh is expected to carry top-down planar UVs (see `geometry.ts`); the tangent frame is
- * derived from them analytically instead of a per-vertex tangent attribute.
+ * Reflection-vector offsets across the grooves, in units of the radial alpha, with the weights of
+ * the 1D GGX slope distribution 1 / (1 + u²)^1.5 they stand for.
  */
-export function createCymbalMaterial(
-  tex: CymbalMaterialTextures,
-  u: CymbalMaterialUniforms
-): THREE.MeshBasicNodeMaterial {
+const TAP_OFFSETS = [0, 0.3, -0.3, 0.7, -0.7, 1.3, -1.3, 2.4, -2.4] as const;
+const TAP_SPANS = [0.3, 0.35, 0.35, 0.5, 0.5, 0.85, 0.85, 1.6, 1.6] as const;
+const TAP_WEIGHTS = (() => {
+  const raw = TAP_OFFSETS.map((u, i) => TAP_SPANS[i]! / (1 + u * u) ** 1.5);
+  const sum = raw.reduce((acc, w) => acc + w, 0);
+  return raw.map((w) => w / sum);
+})();
+
+const saturate = (x: FloatNode): FloatNode => clamp(x, 0.0, 1.0);
+
+function hash21(p: Vec2Node): FloatNode {
+  return fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453));
+}
+
+/** Single-octave value noise in 0..1. */
+function valueNoise(p: Vec2Node): FloatNode {
+  const i = floor(p);
+  const f = fract(p);
+  const w = f.mul(f).mul(f.mul(-2.0).add(3.0));
+  const a = hash21(i);
+  const b = hash21(i.add(vec2(1.0, 0.0)));
+  const c = hash21(i.add(vec2(0.0, 1.0)));
+  const d = hash21(i.add(vec2(1.0, 1.0)));
+  return mix(mix(a, b, w.x), mix(c, d, w.x), w.y);
+}
+
+/** Karis' analytic fit of the split-sum environment BRDF: no lookup texture. */
+function envBrdf(f0: Vec3Node, roughness: FloatNode, noV: FloatNode): Vec3Node {
+  const r = vec4(-1.0, -0.0275, -0.572, 0.022)
+    .mul(roughness)
+    .add(vec4(1.0, 0.0425, 1.04, -0.04));
+  const a004 = min(r.x.mul(r.x), exp2(noV.mul(-9.28)))
+    .mul(r.x)
+    .add(r.y);
+  const scale = a004.mul(-1.04).add(r.z);
+  const bias = a004.mul(1.04).add(r.w);
+  return f0.mul(scale).add(bias);
+}
+
+function orthonormalAxes(direction: readonly [number, number, number]): {
+  c: THREE.Vector3;
+  u: THREE.Vector3;
+  v: THREE.Vector3;
+} {
+  const c = new THREE.Vector3(...direction).normalize();
+  const up = Math.abs(c.y) > 0.95 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0);
+  const u = new THREE.Vector3().crossVectors(up, c).normalize();
+  const v = new THREE.Vector3().crossVectors(c, u);
+  return { c, u, v };
+}
+
+/**
+ * Radiance of the analytic studio along `dir`. `blur` widens the panel edges (in tangent units),
+ * which stands in for prefiltering by roughness: no environment texture is involved.
+ */
+function createStudio(studio: StudioLighting): (dir: Vec3Node, blur: FloatNode) => Vec3Node {
+  const ceiling = new THREE.Color(studio.ceiling).multiplyScalar(studio.ambientIntensity);
+  const floorColor = new THREE.Color(studio.floor).multiplyScalar(studio.ambientIntensity);
+  const panels = studio.panels.map((panel) => {
+    const { c, u, v } = orthonormalAxes(panel.direction);
+    const color = new THREE.Color(panel.color).multiplyScalar(panel.intensity);
+    return { panel, c, u, v, color };
+  });
+  const softBox = (x: FloatNode, half: number, blur: FloatNode): FloatNode =>
+    smoothstep(float(half).sub(blur), float(half).add(blur), abs(x)).oneMinus();
+
+  return (dir, blur) => {
+    let radiance: Vec3Node = mix(
+      vec3(floorColor.r, floorColor.g, floorColor.b),
+      vec3(ceiling.r, ceiling.g, ceiling.b),
+      dir.y.mul(0.5).add(0.5)
+    );
+    for (const { panel, c, u, v, color } of panels) {
+      const facing = dot(dir, vec3(c.x, c.y, c.z));
+      const inv = float(1.0).div(max(facing, float(0.05)));
+      const x = dot(dir, vec3(u.x, u.y, u.z)).mul(inv);
+      const y = dot(dir, vec3(v.x, v.y, v.z)).mul(inv);
+      const window = softBox(x, panel.halfWidth, blur)
+        .mul(softBox(y, panel.halfHeight, blur))
+        .mul(smoothstep(0.0, 0.1, facing));
+      radiance = radiance.add(vec3(color.r, color.g, color.b).mul(window));
+    }
+    return radiance;
+  };
+}
+
+const faceVector = (f: FaceSurface): [number, number, number, number] => [
+  f.pitch,
+  f.slope,
+  f.wavePitch,
+  f.waveSlope,
+];
+
+/**
+ * Worked bronze, built from how a cymbal is made rather than from surface textures:
+ * - hammer marks perturb the normal through the baked height map
+ * - lathing is an analytic spiral groove in the radius: seen up close it tilts the normal, and once
+ *   it falls below a pixel its slope variance widens the radial GGX lobe instead, so it never aliases
+ * - whatever the lathe did not reach (unlathed zones, bottoms of deep dimples) keeps the dark oxide scale
+ * - the anisotropic lobe is integrated with several taps across the grooves into an analytic softbox studio
+ *
+ * The mesh must be a solid of revolution around +Y with top-down planar UVs (see `geometry.ts`).
+ */
+export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMaterial {
+  const uF0 = uniform(new THREE.Vector3(0.9, 0.74, 0.52));
+  /** groove alpha, radial alpha, raw alpha, patina */
+  const uRoughness = uniform(new THREE.Vector4(0.14, 0.36, 0.6, 0));
+  /** pitch, slope, wave pitch, wave slope */
+  const uTopGrooves = uniform(new THREE.Vector4(0.0008, 0.2, 0.005, 0.03));
+  const uBottomGrooves = uniform(new THREE.Vector4(0.0008, 0.2, 0.005, 0.03));
+  /** lathed, coverage index, skip depth, raw bell */
+  const uTopLathe = uniform(new THREE.Vector4(1, 0, 0.0004, 0));
+  const uBottomLathe = uniform(new THREE.Vector4(1, 0, 0.0004, 0));
+  /** radius, bell radius, hammer depth */
+  const uDimensions = uniform(new THREE.Vector3(0.23, 0.05, 0.0002));
+
+  /** studio gain, hammer relief */
+  const uLook = uniform(new THREE.Vector2(1, 1));
+
+  const studioRadiance = createStudio(options.studio);
+  const studio = (dir: Vec3Node, blur: FloatNode): Vec3Node => studioRadiance(dir, blur).mul(uLook.x);
+  const hammerMap = options.hammerMap;
+  const texel = options.hammerTexel * 1.5;
+
   const material = new THREE.MeshBasicNodeMaterial();
 
   material.colorNode = Fn(() => {
-    // Tangent frame of the top-down planar UVs: U runs along the model X axis
-    const axisX = normalize(modelWorldMatrix.mul(vec4(1.0, 0.0, 0.0, 0.0)).xyz);
-    const geoN = normalize(normalWorld).toVar();
-    const geoT = normalize(axisX.sub(geoN.mul(dot(axisX, geoN)))).toVar();
-    const geoB = cross(geoN, geoT);
+    const p = positionLocal;
+    const geoN = normalize(normalLocal).toVar();
+    const radius = uDimensions.x;
+    const r = max(length(p.xz), float(1e-5)).toVar();
+    // Direction of the grooves (around the axis) and across them (along the profile)
+    const around = vec3(p.z.negate(), 0.0, p.x).div(r).toVar();
+    const across = cross(around, geoN).toVar();
 
-    const mapUv = uv().mul(u.repeat);
+    const isTop = step(0.0, geoN.y);
+    const grooves = mix(uBottomGrooves, uTopGrooves, isTop).toVar();
+    const lathe = mix(uBottomLathe, uTopLathe, isTop).toVar();
 
-    // Tangent-space normal map
-    const mapN = texture(tex.normal, mapUv).xyz.mul(2.0).sub(1.0);
-    const N = normalize(
-      geoT
-        .mul(mapN.x.mul(u.normalScale))
-        .add(geoB.mul(mapN.y.mul(u.normalScale)))
-        .add(geoN.mul(mapN.z))
-    ).toVar();
-
-    const L = normalize(u.lightPosition.sub(positionWorld)).toVar();
-    const V = normalize(cameraPosition.sub(positionWorld)).toVar();
-    const H = normalize(L.add(V)).toVar();
-
-    const roughness = clamp(u.roughness, MIN_ROUGHNESS, 1.0).toVar();
-    const anisotropy = u.anisotropy.mul(texture(tex.anisotropy, mapUv).r).toVar();
-
-    const f0 = u.color;
-    const f90 = vec3(saturate(max(f0.r, max(f0.g, f0.b)).mul(25.0)));
-
-    // Anisotropy direction, rotated in the tangent plane by the rotation map
-    const rot = texture(tex.anisotropyRotation, mapUv)
-      .r.mul(RGBM_MAX_RANGE)
-      .mul(2 * Math.PI);
-    const rawT = geoT.mul(sin(rot)).add(geoB.mul(cos(rot)));
-    const T = normalize(rawT.sub(N.mul(dot(rawT, N)))).toVar();
-    const B = normalize(cross(N, T)).toVar();
-
-    const noL = saturate(dot(N, L)).toVar();
-    const noV = saturate(dot(N, V));
-    const noH = saturate(dot(N, H));
-    const voH = saturate(dot(V, H));
-
-    // Kulla 2017: tangent and bitangent roughness from a single roughness parameter
-    const alpha = roughness.mul(roughness);
-    const at = max(alpha.mul(anisotropy.add(1.0)), float(MIN_ROUGHNESS));
-    const ab = max(alpha.mul(anisotropy.oneMinus()), float(MIN_ROUGHNESS));
-
-    const F = fresnelSchlick(f0, f90, voH);
-    const Vis = vSmithGgxCorrelatedAnisotropic(
-      at,
-      ab,
-      dot(T, V),
-      dot(B, V),
-      dot(T, L),
-      dot(B, L),
-      noV,
-      noL
+    // --- Hammer marks: height map → slope. A dimple on top is a bump underneath, hence geoN.y
+    const mapUv = uv();
+    const depthHere = texture(hammerMap, mapUv).r.mul(uDimensions.z);
+    const dU = texture(hammerMap, mapUv.add(vec2(texel, 0.0))).r.sub(
+      texture(hammerMap, mapUv.sub(vec2(texel, 0.0))).r
     );
-    const D = dGgxAnisotropic(at, ab, dot(T, H), dot(B, H), noH);
-    const direct = f0.mul(F).mul(Vis.mul(D)).mul(u.lightColor).mul(noL);
+    const dV = texture(hammerMap, mapUv.add(vec2(0.0, texel))).r.sub(
+      texture(hammerMap, mapUv.sub(vec2(0.0, texel))).r
+    );
+    const slopeScale = uDimensions.z.mul(uLook.y).div(radius.mul(4.0 * texel));
+    // The map holds depth, so the surface height falls where it rises
+    const hammerSlope = vec3(dU.negate().mul(slopeScale), 0.0, dV.mul(slopeScale));
 
-    // Bent reflection vector stretches the environment along the grain
-    const grainDir = select(anisotropy.greaterThanEqual(0.0), B, T);
-    const grainNormal = cross(cross(grainDir, V), grainDir);
-    const bend = abs(anisotropy).mul(saturate(max(roughness, float(MIN_ROUGHNESS)).mul(5.0)));
-    const bentN = normalize(mix(N, grainNormal, bend));
-    const R = reflect(V.negate(), bentN);
+    // --- Where the lathe cut: per-face style, coverage, raw bell, and dimples too deep to reach
+    const rn = r.div(radius);
+    const edgeBand = smoothstep(0.58, 0.585, rn);
+    const stripes = smoothstep(0.24, 0.26, abs(fract(rn.mul(4.0).add(0.25)).sub(0.5)));
+    const coverage = mix(mix(float(1.0), edgeBand, step(0.5, lathe.y)), stripes, step(1.5, lathe.y));
+    const onBell = smoothstep(uDimensions.y.mul(0.97), uDimensions.y.mul(1.03), r).oneMinus();
+    const bellRaw = lathe.w.mul(isTop).mul(onBell);
+    const reached = smoothstep(lathe.z.mul(0.75), lathe.z.mul(1.25).add(1e-6), depthHere).oneMinus();
+    const lathed = lathe.x.mul(coverage).mul(bellRaw.oneMinus()).mul(reached).toVar();
 
-    // Split-sum IBL: blend two neighbouring levels of the stacked mip atlas
-    const iblNoV = clamp(abs(dot(N, V)), 0.001, 1.0);
-    const brdf = pow(texture(tex.brdfLut, vec2(iblNoV, roughness)).rgb, vec3(2.2));
-
-    const lod = roughness.mul(ENV_LODS);
-    const level0 = floor(lod);
-    const level1 = min(float(ENV_LODS), level0.add(1.0));
-    const baseUv = equirectUv(R).mul(vec2(1.0, 0.5)).toVar();
-    const sampleLevel = (level: FloatNode): Vec3Node => {
-      const scale = exp2(level.negate());
-      const atlasUv = baseUv.mul(scale).add(vec2(0.0, scale.oneMinus()));
-      // Explicit LOD: the atlas has no mip chain and its UVs are discontinuous
-      const rgbm = texture(tex.envSpecular, atlasUv).level(float(0.0));
-      return rgbm.rgb.mul(rgbm.a.mul(RGBM_MAX_RANGE));
+    // --- Lathing: one continuous spiral, uneven like a hand-fed tool
+    const turn = atan(p.z, p.x).mul(1 / TWO_PI);
+    const pixel = fwidth(r);
+    const grooveTrain = (pitch: FloatNode, slope: FloatNode, wobble: FloatNode) => {
+      const phase = r.div(pitch).add(turn).add(wobble);
+      // The tool bites a little more or less from one turn to the next
+      const bite = valueNoise(vec2(r.div(pitch).mul(0.8), 7.0))
+        .mul(0.5)
+        .add(0.6);
+      const amplitude = slope.mul(bite);
+      const visible = smoothstep(0.1, 0.28, pixel.div(pitch)).oneMinus();
+      return {
+        slope: amplitude.mul(sin(phase.mul(TWO_PI))).mul(visible),
+        // Variance of the sine slope that the pixel can no longer resolve
+        hidden: amplitude.mul(amplitude).mul(0.5).mul(visible.mul(visible).oneMinus()),
+      };
     };
-    const specularLight = mix(sampleLevel(level0), sampleLevel(level1), lod.sub(level0));
+    const feed = valueNoise(vec2(r.mul(170.0), 0.5)).sub(0.5);
+    const fineTrain = grooveTrain(grooves.x, grooves.y, feed.mul(1.6));
+    const waveTrain = grooveTrain(grooves.z, grooves.w, feed.mul(0.7));
+    const grooveSlope = fineTrain.slope.add(waveTrain.slope).mul(lathed);
+    const hiddenVariance = fineTrain.hidden.add(waveTrain.hidden).mul(lathed);
 
-    // Bit of extra reflection for smooth materials
-    const reflectivity = roughness.oneMinus().pow(2.0).mul(0.05);
-    const indirect = specularLight.mul(f0.mul(brdf.x).add(brdf.y).add(reflectivity));
+    // --- Shading frame in world space
+    const localN = normalize(geoN.sub(hammerSlope.mul(geoN.y)).sub(across.mul(grooveSlope)));
+    const N = normalize(modelWorldMatrix.mul(vec4(localN, 0.0)).xyz).toVar();
+    const aroundW = modelWorldMatrix.mul(vec4(around, 0.0)).xyz;
+    const T = normalize(aroundW.sub(N.mul(dot(aroundW, N)))).toVar();
+    const B = cross(N, T).toVar();
+    const V = normalize(cameraPosition.sub(positionWorld)).toVar();
+    const noV = clamp(dot(N, V), 0.001, 1.0).toVar();
 
-    return direct.add(indirect);
+    // Geometric specular antialiasing (Kaplanyan 2016): normals varying inside a pixel widen the lobe
+    const dNx = dFdx(N);
+    const dNy = dFdy(N);
+    const aaKernel = min(dot(dNx, dNx).add(dot(dNy, dNy)).mul(0.5), float(0.18));
+
+    // --- Lathed metal
+    const mottle = valueNoise(p.xz.mul(38.0))
+      .mul(0.6)
+      .add(valueNoise(p.xz.mul(150.0)).mul(0.4))
+      .toVar();
+    const tarnish = mix(float(1.0), mottle.mul(0.55).add(0.7), uRoughness.w);
+    const f0 = uF0.mul(tarnish);
+    const alphaGroove = sqrt(saturate(uRoughness.x.mul(uRoughness.x).add(aaKernel))).toVar();
+    const alphaRadial = sqrt(
+      saturate(uRoughness.y.mul(uRoughness.y).add(hiddenVariance.mul(2.0)).add(aaKernel))
+    ).toVar();
+    const panelBlur = alphaGroove.mul(1.1).add(0.015).toVar();
+    let metalLight: Vec3Node = vec3(0.0);
+    for (let i = 0; i < TAP_OFFSETS.length; i++) {
+      const tapN = normalize(N.add(B.mul(alphaRadial.mul(TAP_OFFSETS[i]!))));
+      metalLight = metalLight.add(studio(reflect(V.negate(), tapN), panelBlur).mul(TAP_WEIGHTS[i]!));
+    }
+    const metalRoughness = sqrt(alphaGroove.add(alphaRadial).mul(0.5));
+    const metal = metalLight.mul(envBrdf(f0, metalRoughness, noV));
+
+    // --- Oxide scale left by the oven: dark, rough, mottled brown to blue-black
+    const scaleTone = valueNoise(p.xz.mul(11.0));
+    const scaleAlbedo = mix(
+      mix(vec3(0.03, 0.024, 0.02), vec3(0.075, 0.052, 0.032), mottle),
+      vec3(0.028, 0.034, 0.04),
+      scaleTone.mul(0.45)
+    );
+    const alphaRaw = sqrt(saturate(uRoughness.z.mul(uRoughness.z).add(aaKernel)));
+    const scaleDiffuse = scaleAlbedo.mul(studio(N, float(1.2)));
+    const scaleSpecular = studio(reflect(V.negate(), N), alphaRaw.mul(1.1).add(0.015)).mul(
+      envBrdf(uF0.mul(0.045).add(0.02), sqrt(alphaRaw), noV)
+    );
+    const scale = scaleDiffuse.add(scaleSpecular);
+
+    return mix(scale, metal, lathed);
   })();
 
-  return material;
+  return {
+    material,
+    setSurface(surface) {
+      uF0.value.set(...surface.f0);
+      uRoughness.value.set(surface.alphaGroove, surface.alphaRadial, surface.alphaRaw, surface.patina);
+      uTopGrooves.value.set(...faceVector(surface.top));
+      uBottomGrooves.value.set(...faceVector(surface.bottom));
+      uTopLathe.value.set(
+        surface.top.lathed ? 1 : 0,
+        surface.top.coverage,
+        surface.top.skipDepth,
+        surface.rawBell ? 1 : 0
+      );
+      uBottomLathe.value.set(
+        surface.bottom.lathed ? 1 : 0,
+        surface.bottom.coverage,
+        surface.bottom.skipDepth,
+        0
+      );
+    },
+    setDimensions(radius, bellRadius, hammerDepth) {
+      uDimensions.value.set(radius, bellRadius, hammerDepth);
+    },
+    setLook(studioGain, hammerRelief) {
+      uLook.value.set(studioGain, hammerRelief);
+    },
+  };
 }
