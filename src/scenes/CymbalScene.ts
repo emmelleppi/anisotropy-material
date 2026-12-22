@@ -31,6 +31,9 @@ import { HammerBake } from './cymbal/hammerBake';
 import { type CymbalMaterial, createCymbalMaterial } from './cymbal/material';
 import { SCENE_CONFIG } from './sceneConfig';
 
+/** Maps baked by `scripts/assets/bake_surface_maps.py`, in `public/textures/` */
+const SURFACE_MAPS = ['lathe', 'metal-detail'] as const;
+
 const _axis = new THREE.Vector3();
 const _local = new THREE.Vector3();
 
@@ -68,6 +71,7 @@ export class CymbalScene implements SceneController {
   /** Sway after a strike: tilt axis in the horizontal plane, peak angle and time since the hit */
   private readonly swayAxis = new THREE.Vector3(1, 0, 0);
   private backdrop: Backdrop | null = null;
+  private readonly surfaceMaps: THREE.Texture[] = [];
   private frameShiftX = 0;
   private frameShiftY = 0;
   private swayAngle = 0;
@@ -88,6 +92,31 @@ export class CymbalScene implements SceneController {
       { premultiplyAlpha: 'none', colorSpaceConversion: 'none' },
       1
     );
+    for (const id of SURFACE_MAPS) {
+      this.engine.assets.queueImageBitmap(
+        id,
+        `${this.engine.settings.assetsBaseUrl}textures/${id}.png`,
+        { premultiplyAlpha: 'none', colorSpaceConversion: 'none' },
+        1
+      );
+    }
+  }
+
+  /** A tiling, mip-mapped data texture from a baked map. */
+  private createSurfaceMap(id: (typeof SURFACE_MAPS)[number]): THREE.Texture {
+    const map = new THREE.Texture(this.engine.assets.get<ImageBitmap>(id));
+    map.colorSpace = THREE.NoColorSpace;
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = THREE.RepeatWrapping;
+    map.minFilter = THREE.LinearMipmapLinearFilter;
+    map.magFilter = THREE.LinearFilter;
+    map.generateMipmaps = true;
+    map.flipY = false;
+    // Lathing is seen at grazing angles most of the time
+    map.anisotropy = this.backend.renderer.getMaxAnisotropy();
+    map.needsUpdate = true;
+    this.surfaceMaps.push(map);
+    return map;
   }
 
   init(): void {
@@ -103,12 +132,15 @@ export class CymbalScene implements SceneController {
     this.surface = createCymbalMaterial({
       hammerMap: this.hammerBake.target.texture,
       hammerTexel: this.hammerBake.texel,
+      latheMap: this.createSurfaceMap('lathe'),
+      detailMap: this.createSurfaceMap('metal-detail'),
       studio: SCENE_CONFIG.studio,
     });
     this.surface.setLook(
       SCENE_CONFIG.studio.gain,
       SCENE_CONFIG.cymbal.hammerRelief,
-      SCENE_CONFIG.cymbal.tonalBands
+      SCENE_CONFIG.cymbal.tonalBands,
+      SCENE_CONFIG.cymbal.undulation
     );
     this.applySurface();
     this.bakeHammering();
@@ -344,10 +376,11 @@ export class CymbalScene implements SceneController {
         studioGain: SCENE_CONFIG.studio.gain as number,
         hammerRelief: SCENE_CONFIG.cymbal.hammerRelief as number,
         tonalBands: SCENE_CONFIG.cymbal.tonalBands as number,
+        undulation: SCENE_CONFIG.cymbal.undulation as number,
       };
       gui.sceneLooks.cymbal = look;
       const applyLook = (): void =>
-        this.surface?.setLook(look.studioGain, look.hammerRelief, look.tonalBands);
+        this.surface?.setLook(look.studioGain, look.hammerRelief, look.tonalBands, look.undulation);
       lookFolder
         .addBinding(look, 'studioGain', { label: 'Studio Gain', min: 0, max: 4, step: 0.01 })
         .on('change', applyLook);
@@ -356,6 +389,9 @@ export class CymbalScene implements SceneController {
         .on('change', applyLook);
       lookFolder
         .addBinding(look, 'tonalBands', { label: 'Tonal Bands', min: 0, max: 2, step: 0.01 })
+        .on('change', applyLook);
+      lookFolder
+        .addBinding(look, 'undulation', { label: 'Undulation', min: 0, max: 3, step: 0.01 })
         .on('change', applyLook);
     }
 
@@ -389,6 +425,8 @@ export class CymbalScene implements SceneController {
     this.hammerBake = null;
     this.backend.scene.remove(this.root);
     this.root.clear();
+    for (const map of this.surfaceMaps) map.dispose();
+    this.surfaceMaps.length = 0;
     this.backend.scene.backgroundNode = null;
     this.backdrop = null;
   }

@@ -50,7 +50,7 @@ const FINISH_LOOK: Record<
   }
 > = {
   traditional: {
-    alphaGroove: 0.14,
+    alphaGroove: 0.075,
     alphaRadial: 0.36,
     alphaRaw: 0.6,
     grooveGain: 1,
@@ -77,7 +77,7 @@ const FINISH_LOOK: Record<
     patina: 0,
   },
   patina: {
-    alphaGroove: 0.22,
+    alphaGroove: 0.15,
     alphaRadial: 0.42,
     alphaRaw: 0.65,
     grooveGain: 0.9,

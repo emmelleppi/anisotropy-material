@@ -93,6 +93,7 @@ Leggi **solo** i file pertinenti al task su cui stai lavorando:
 - `pnpm og:update` — rigenera automaticamente `public/og-image.png` (`1200×630`) e `public/apple-touch-icon.png` (`180×180`) dallo screenshot WebGPU della scena
 - `pnpm bake -- --in assets/raw/hero.glb --preset hero-bake --name hero --out public/models --json` — esegue bake/ottimizzazione WebGPU headless tramite Forge CLI (senza aprire UI)
 - `pnpm bake:presets` — elenca tutti i preset CLI, template e terreni disponibili in Forge
+- `pnpm bake:maps` — rigenera `public/textures/lathe.png` e `metal-detail.png` con Blender headless (`scripts/assets/bake_surface_maps.py`, deterministico)
 - `pnpm typecheck` — controllo TypeScript strict (`tsc --noEmit`)
 - `pnpm build` — typecheck + build di produzione
 - `pnpm preview` — preview locale della build di produzione

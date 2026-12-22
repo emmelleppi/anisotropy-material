@@ -26,7 +26,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
     "bake": "node scripts/forge-bake.mjs",
-    "bake:presets": "node scripts/forge-bake.mjs --list-presets"
+    "bake:presets": "node scripts/forge-bake.mjs --list-presets",
+    "bake:maps": "/Applications/Blender.app/Contents/MacOS/Blender -b --python scripts/assets/bake_surface_maps.py"
   },
   "dependencies": {
     "three": "0.187.0",

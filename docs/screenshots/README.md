@@ -2,6 +2,10 @@
 
 Stato al commit `3999184`, catturati in Chrome headless (WebGPU).
 
+## Passata sulle reference di piatti veri: prima (sinistra) e dopo (destra)
+
+![Reference pass](look-references-pass.jpg)
+
 ## Passata di look: prima (sinistra) e dopo (destra)
 
 ![Prima e dopo](look-before-after.jpg)

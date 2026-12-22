@@ -6,7 +6,7 @@
 |---|---|
 | `backend` | `three-webgpu` (Three.js 0.187 `WebGPURenderer`, fallback WebGL2 automatico) |
 | `shaderLanguage` | TSL (`three/tsl`), solo `THREE.NodeMaterial` custom; nessun materiale PBR né `THREE.Light` |
-| `assetFormat` | 100% procedurale: geometria di rivoluzione generata a runtime, martellatura cotta a runtime in `RenderTarget`, luce da studio analitica. Unica texture: il blue noise del `PostStack`. Nessun asset del vecchio progetto |
+| `assetFormat` | Geometria di rivoluzione e martellatura generate a runtime; luce da studio analitica. Texture PNG in `public/textures/`: `lathe.png` e `metal-detail.png`, cotte da `pnpm bake:maps` (Blender headless, deterministico), più il blue noise del `PostStack`. Nessun asset del vecchio progetto |
 | `colorPipeline` | HDR lineare → `PostStack` (bloom pyramid, Khronos PBR Neutral, SMAA) → sRGB. Neutral e non AgX perché conserva la tinta della lega nelle alte luci |
 | `allowedDependencies` | runtime: `three`. Dev: `tweakpane`, `vite`, `typescript`, `@biomejs/biome`. Ogni altra dipendenza va approvata |
 | `goldenCheckUrl` | `/?fixTime=2.5&hideUi&dpr=1` (`pnpm golden`) |
@@ -84,6 +84,13 @@ Ha sostituito tutte le texture ereditate. Come è realizzato:
 - **Luce**: studio di softbox analitici valutato lungo 9 direzioni attraverso i solchi; niente environment map né LUT.
 - **Viste**: `?view=hero|top|bell|edge|profile|under`, in raggi del piatto.
 - **Passata di look (dopo il primo deploy)**: lo shading risultava piatto. Ora la luce chiave è una striscia stretta con centro caldo e bordi sfumati (`core`, `feather`), l'ambiente è più scuro, e il metallo ha bande tonali concentriche (`tonalBands`) e auto-occlusione analitica attorno a campana e foro. Dietro il piatto c'è un alone scuro (`src/scenes/cymbal/backdrop.ts`) al posto del nero pieno. Confronto in `docs/screenshots/look-before-after.jpg`.
+- **Passata sulle reference** (foto di piatti veri da Wikimedia Commons, usate solo come riferimento visivo e non incluse nel repo: un flat ride Anatolian sotto luci miste e un K Constantinople in luce diffusa). Cosa ne è uscito:
+  - più strisce di luce strette a temperature diverse, e lobo lungo i solchi più stretto (`alphaGroove` 0,14 → 0,075): una striscia radiale per luce, come nelle foto;
+  - `metal-detail.png`: ondulazione centimetrica della lastra martellata, che spezza i bordi delle strisce; canale B per ossidazione irregolare;
+  - `lathe.png`: una riga di tornitura con 256 solchi a cuspide di passo e profondità variabili, filtrata dai mip a distanza; sostituisce il treno sinusoidale;
+  - la tornitura è disegnata ad anelli e non a spirale: la fase della spirale faceva zigzagare l'onda larga dentro i riflessi stretti;
+  - l'antialiasing speculare usa solo le derivate del dettaglio, non quelle della normale della mesh, che stampavano la triangolazione nei riflessi.
+  Confronto in `docs/screenshots/look-references-pass.jpg`. Baku non era raggiungibile dalla sessione: le texture sono generate con Blender.
 
 **Lega** — cambia il colore F0: più stagno, metallo più pallido e meno rosso.
 

@@ -36,39 +36,50 @@ export const SCENE_CONFIG = {
   /** Softboxes of the analytic studio; directions point from the cymbal to each panel */
   studio: {
     panels: [
-      // Key: a tall strip above and behind, hot in the middle. Across the grooves it stretches
-      // into the bright radial streak of the bow; everywhere else the bronze falls into shadow
+      // Every strip becomes one radial streak across the grooves, as wide as the strip is narrow.
+      // Mixed colour temperatures, as in a room with a window and lamps, keep the streaks apart.
+      // Key: above and behind, warm white
       {
         direction: [0.06, 0.8, -0.62],
-        halfWidth: 0.2,
+        halfWidth: 0.16,
         halfHeight: 0.6,
         color: 0xfff0dc,
-        intensity: 3.8,
+        intensity: 4.6,
         core: 0.8,
-        feather: 0.22,
+        feather: 0.14,
       },
-      // Slightly cooler strip from the left: a second, fainter streak and a rim line on bell and edge
+      // Daylight from the left
       {
-        direction: [-1, 0.5, 0.15],
-        halfWidth: 0.09,
+        direction: [-1, 0.55, -0.1],
+        halfWidth: 0.07,
         halfHeight: 0.7,
-        color: 0xf1f4ff,
-        intensity: 1.8,
+        color: 0xe6eeff,
+        intensity: 3.2,
         core: 0.5,
-        feather: 0.1,
+        feather: 0.06,
       },
-      // Low warm kicker from the right, grazing the hammer marks
+      // Tungsten from the back right
       {
-        direction: [1, 0.22, 0.35],
-        halfWidth: 0.1,
-        halfHeight: 0.3,
-        color: 0xffd9a8,
-        intensity: 0.9,
+        direction: [0.8, 0.5, -0.5],
+        halfWidth: 0.05,
+        halfHeight: 0.5,
+        color: 0xffc98f,
+        intensity: 3.4,
         core: 0.5,
-        feather: 0.1,
+        feather: 0.05,
+      },
+      // Low warm kicker from the front right, grazing the hammer marks
+      {
+        direction: [0.75, 0.3, 0.7],
+        halfWidth: 0.05,
+        halfHeight: 0.3,
+        color: 0xffe2bd,
+        intensity: 1.6,
+        core: 0.5,
+        feather: 0.06,
       },
       // Broad front fill, just enough to keep the near side out of black
-      { direction: [0.3, 0.6, 1], halfWidth: 0.5, halfHeight: 0.4, color: 0xffffff, intensity: 0.2 },
+      { direction: [0.3, 0.6, 1], halfWidth: 0.5, halfHeight: 0.4, color: 0xffffff, intensity: 0.16 },
       // Floor bounce, so the underside is readable
       { direction: [0, -1, 0.15], halfWidth: 0.9, halfHeight: 0.9, color: 0xffe9d0, intensity: 0.3 },
     ],
@@ -88,6 +99,8 @@ export const SCENE_CONFIG = {
     hammerRelief: 1,
     /** Contrast between neighbouring rings of the lathing; 0 is perfectly even */
     tonalBands: 1,
+    /** How uneven hammering leaves the plate between the marks; 0 is a perfect cone */
+    undulation: 1,
   },
   strike: {
     /** Strength of a click, 0..1 */

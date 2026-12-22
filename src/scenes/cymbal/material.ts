@@ -2,7 +2,6 @@ import type { FloatNode, Vec2Node, Vec3Node } from '@backends/three-webgpu/tsl/c
 import type { FaceSurface, SurfaceParams } from '@configurator/surface';
 import {
   abs,
-  atan,
   cameraPosition,
   clamp,
   cross,
@@ -39,6 +38,14 @@ import {
 import * as THREE from 'three/webgpu';
 
 const TWO_PI = Math.PI * 2;
+/** Grooves along the width of `lathe.png` */
+const LATHE_GROOVES = 256;
+/** Side of one tile of `metal-detail.png` on the cymbal, in metres */
+const DETAIL_TILE = 0.31;
+/** RMS slope of the plate undulation at strength 1; the map stores slope / 3σ */
+const UNDULATION_SLOPE = 0.03 * 3;
+/** Hammer depth, in metres, at which the plate is as uneven as it gets */
+const FULL_HAMMER_DEPTH = 0.0004;
 
 /** A rectangular softbox far from the cymbal, seen as a soft-edged window in direction space. */
 export interface StudioPanel {
@@ -69,6 +76,10 @@ export interface CymbalMaterialOptions {
   hammerMap: THREE.Texture;
   /** One texel of the height map in UV units */
   hammerTexel: number;
+  /** `lathe.png`: one row of lathing, tiling along U (see `scripts/assets/bake_surface_maps.py`) */
+  latheMap: THREE.Texture;
+  /** `metal-detail.png`: plate undulation slopes and grunge, tiling */
+  detailMap: THREE.Texture;
   studio: StudioLighting;
 }
 
@@ -80,9 +91,10 @@ export interface CymbalMaterial {
   setDimensions(radius: number, bellRadius: number, hammerDepth: number): void;
   /**
    * `studioGain` scales every light; `hammerRelief` exaggerates hammer-mark slopes (1 = physical);
-   * `tonalBands` is the contrast between neighbouring rings of the lathing (0 = even)
+   * `tonalBands` is the contrast between neighbouring rings of the lathing (0 = even);
+   * `undulation` is how uneven hammering leaves the plate (0 = a perfect cone)
    */
-  setLook(studioGain: number, hammerRelief: number, tonalBands: number): void;
+  setLook(studioGain: number, hammerRelief: number, tonalBands: number, undulation: number): void;
 }
 
 /**
@@ -210,12 +222,14 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
   /** radius, bell radius, hammer depth */
   const uDimensions = uniform(new THREE.Vector3(0.23, 0.05, 0.0002));
 
-  /** studio gain, hammer relief, tonal band strength */
-  const uLook = uniform(new THREE.Vector3(1, 1, 1));
+  /** studio gain, hammer relief, tonal band strength, plate undulation */
+  const uLook = uniform(new THREE.Vector4(1, 1, 1, 1));
 
   const studioRadiance = createStudio(options.studio);
   const studio = (dir: Vec3Node, blur: FloatNode): Vec3Node => studioRadiance(dir, blur).mul(uLook.x);
   const hammerMap = options.hammerMap;
+  const latheMap = options.latheMap;
+  const detailMap = options.detailMap;
   const texel = options.hammerTexel * 1.5;
 
   const material = new THREE.MeshBasicNodeMaterial();
@@ -243,8 +257,22 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
       texture(hammerMap, mapUv.sub(vec2(0.0, texel))).r
     );
     const slopeScale = uDimensions.z.mul(uLook.y).div(radius.mul(4.0 * texel));
+    // Hammering never leaves the plate a perfect cone: between the marks it undulates over a few
+    // centimetres. Barely a degree or two, but it is what breaks the edges of the radial streaks
+    const detail = texture(detailMap, p.xz.div(DETAIL_TILE)).toVar();
+    // The bell is a small stiff dome, spun true on the lathe: it stays smooth
+    const offBell = smoothstep(uDimensions.y.mul(0.9), uDimensions.y.mul(1.4).add(1e-4), r);
+    const uneven = saturate(uDimensions.z.div(FULL_HAMMER_DEPTH))
+      .mul(0.7)
+      .add(0.3)
+      .mul(offBell.mul(0.85).add(0.15));
+    const undulation = detail.rg.mul(2.0).sub(1.0).mul(uneven).mul(uLook.w).mul(UNDULATION_SLOPE);
     // The map holds depth, so the surface height falls where it rises
-    const hammerSlope = vec3(dU.negate().mul(slopeScale), 0.0, dV.mul(slopeScale));
+    const hammerSlope = vec3(
+      dU.negate().mul(slopeScale).add(undulation.x),
+      0.0,
+      dV.mul(slopeScale).add(undulation.y)
+    );
 
     // --- Where the lathe cut: per-face style, coverage, raw bell, and dimples too deep to reach
     const rn = r.div(radius);
@@ -256,45 +284,53 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
     const reached = smoothstep(lathe.z.mul(0.75), lathe.z.mul(1.25).add(1e-6), depthHere).oneMinus();
     const lathed = lathe.x.mul(coverage).mul(bellRaw.oneMinus()).mul(reached).toVar();
 
-    // --- Lathing: one continuous spiral, uneven like a hand-fed tool
-    const turn = atan(p.z, p.x).mul(1 / TWO_PI);
+    // --- Lathing, uneven like a hand-fed tool. Drawn as rings rather than as the one spiral it
+    // really is: the pitch of a spiral this fine cannot be told apart, and its phase made the
+    // broad wave zigzag across narrow highlights
     const pixel = fwidth(r);
-    const grooveTrain = (pitch: FloatNode, slope: FloatNode, wobble: FloatNode) => {
-      const phase = r.div(pitch).add(turn).add(wobble);
-      // The tool bites a little more or less from one turn to the next
-      const bite = valueNoise(vec2(r.div(pitch).mul(0.8), 7.0))
-        .mul(0.5)
-        .add(0.6);
-      const amplitude = slope.mul(bite);
-      const visible = smoothstep(0.04, 0.14, pixel.div(pitch)).oneMinus();
-      return {
-        slope: amplitude.mul(sin(phase.mul(TWO_PI))).mul(visible),
-        // Variance of the sine slope that the pixel can no longer resolve
-        hidden: amplitude.mul(amplitude).mul(0.5).mul(visible.mul(visible).oneMinus()),
-      };
-    };
-    const feed = valueNoise(vec2(r.mul(170.0), 0.5)).sub(0.5);
-    const fineTrain = grooveTrain(grooves.x, grooves.y, feed.mul(1.6));
-    const waveTrain = grooveTrain(grooves.z, grooves.w, feed.mul(0.7));
-    const grooveSlope = fineTrain.slope.add(waveTrain.slope).mul(lathed);
+    const resolved = (pitch: FloatNode): FloatNode =>
+      smoothstep(0.04, 0.14, pixel.div(pitch)).oneMinus();
 
-    // Tonal bands: the tool cuts deeper or shallower over a few millimetres, so rings of the bow
-    // are a little rougher or smoother than their neighbours. Unlike single grooves these read
-    // from any distance, and they are what makes lathed bronze look turned rather than sprayed.
-    const fineBands = smoothstep(0.25, 0.6, pixel.mul(1100.0)).oneMinus();
+    // Tonal grooves, read from a baked row of lathing: scalloped cuts whose pitch and depth
+    // change from one turn to the next. Its mips average them out correctly at a distance
+    const cut = texture(latheMap, vec2(r.div(grooves.x.mul(LATHE_GROOVES)), 0.5)).toVar();
+    const fineVisible = resolved(grooves.x);
+    const fineSlope = cut.r.mul(2.0).sub(1.0).mul(grooves.y).mul(fineVisible);
+    // Slope variance of the scallops that the pixel can no longer resolve
+    const fineHidden = grooves.y
+      .mul(grooves.y)
+      .mul(1 / 3)
+      .mul(fineVisible.mul(fineVisible).oneMinus());
+
+    // Broader wave of the tool feed, analytic
+    const feed = valueNoise(vec2(r.mul(170.0), 0.5)).sub(0.5);
+    const waveVisible = resolved(grooves.z);
+    const waveBite = valueNoise(vec2(r.div(grooves.z).mul(0.8), 7.0))
+      .mul(0.5)
+      .add(0.6);
+    const waveAmplitude = grooves.w.mul(waveBite);
+    const waveSlope = waveAmplitude
+      .mul(sin(r.div(grooves.z).add(feed.mul(0.7)).mul(TWO_PI)))
+      .mul(waveVisible);
+    const waveHidden = waveAmplitude
+      .mul(waveAmplitude)
+      .mul(0.5)
+      .mul(waveVisible.mul(waveVisible).oneMinus());
+
+    const grooveSlope = fineSlope.add(waveSlope).mul(lathed);
+    const hiddenVariance = fineHidden.add(waveHidden).mul(lathed);
+
+    // Tonal bands: where the tool bit deeper the ring is rougher and a little darker than its
+    // neighbours. Unlike single grooves these read from any distance
     const bands = valueNoise(vec2(r.mul(70.0), 3.0))
-      .mul(0.45)
-      .add(valueNoise(vec2(r.mul(260.0), 9.0)).mul(0.35))
-      .add(
-        valueNoise(vec2(r.mul(1100.0), 5.0))
-          .mul(0.2)
-          .mul(fineBands)
-      )
-      .add(fineBands.oneMinus().mul(0.1))
       .sub(0.5)
+      .mul(0.5)
+      .add(cut.b.sub(0.5).mul(1.1))
       .mul(saturate(grooves.y.mul(6.0)))
       .mul(uLook.z)
       .toVar();
+    // Deep grooves keep oxide and dirt in their valleys: thin dark rings
+    const grooveTone = mix(float(1.0), cut.g, saturate(grooves.y.mul(6.0)).mul(uLook.z));
 
     // Occlusion the shape casts on itself: the bell wall over the bow next to it, the mounting
     // hole, and the hollow of the bell seen from below
@@ -308,7 +344,6 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
       .sub(inside.mul(isTop.oneMinus()).mul(hasBell).mul(0.45))
       .mul(hole.mul(0.6).oneMinus())
       .toVar();
-    const hiddenVariance = fineTrain.hidden.add(waveTrain.hidden).mul(lathed);
 
     // --- Shading frame in world space
     const localN = normalize(geoN.sub(hammerSlope.mul(geoN.y)).sub(across.mul(grooveSlope)));
@@ -319,9 +354,12 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
     const V = normalize(cameraPosition.sub(positionWorld)).toVar();
     const noV = clamp(dot(N, V), 0.001, 1.0).toVar();
 
-    // Geometric specular antialiasing (Kaplanyan 2016): normals varying inside a pixel widen the lobe
-    const dNx = dFdx(N);
-    const dNy = dFdy(N);
+    // Specular antialiasing (Kaplanyan 2016): detail normals varying inside a pixel widen the lobe.
+    // Taken from the detail alone: derivatives of the interpolated mesh normal jump from one
+    // triangle to the next, and that printed the mesh as a faint net inside narrow highlights
+    const bump = hammerSlope.mul(geoN.y).add(across.mul(grooveSlope));
+    const dNx = dFdx(bump);
+    const dNy = dFdy(bump);
     const aaKernel = min(dot(dNx, dNx).add(dot(dNy, dNy)).mul(0.5), float(0.18));
 
     // --- Lathed metal
@@ -330,8 +368,10 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
       .add(valueNoise(p.xz.mul(150.0)).mul(0.4))
       .toVar();
     const tarnish = mix(float(1.0), mottle.mul(0.55).add(0.7), uRoughness.w);
-    const f0 = uF0.mul(tarnish);
-    const bandRough = bands.mul(1.4).add(1.0);
+    // Uneven oxidation and handling marks: faint on a new cymbal, plain on an aged one
+    const grunge = detail.b.mul(uRoughness.w.mul(0.3).add(0.12));
+    const f0 = uF0.mul(tarnish).mul(grunge.oneMinus()).mul(grooveTone);
+    const bandRough = bands.mul(1.4).add(1.0).add(grunge.mul(1.5));
     const alphaGroove = sqrt(
       saturate(uRoughness.x.mul(uRoughness.x).mul(bandRough).mul(bandRough).add(aaKernel))
     ).toVar();
@@ -393,8 +433,8 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
     setDimensions(radius, bellRadius, hammerDepth) {
       uDimensions.value.set(radius, bellRadius, hammerDepth);
     },
-    setLook(studioGain, hammerRelief, tonalBands) {
-      uLook.value.set(studioGain, hammerRelief, tonalBands);
+    setLook(studioGain, hammerRelief, tonalBands, undulation) {
+      uLook.value.set(studioGain, hammerRelief, tonalBands, undulation);
     },
   };
 }
