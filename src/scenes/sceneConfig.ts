@@ -63,6 +63,17 @@ export const SCENE_CONFIG = {
     /** Exaggeration of hammer-mark slopes; 1 is physical */
     hammerRelief: 1,
   },
+  strike: {
+    /** Strength of a click, 0..1 */
+    velocity: 0.9,
+    /** Fraction of the radius beyond which a hit counts as an edge crash */
+    edgeStart: 0.8,
+    /** Peak tilt in radians for a full hit on the edge */
+    swayAngle: 0.11,
+    /** Sway rate in Hz and its decay time in seconds */
+    swayFrequency: 1.5,
+    swayDecay: 1.3,
+  },
   postProfile: {
     bloomStrength: 0.25,
     bloomThreshold: 1.0,

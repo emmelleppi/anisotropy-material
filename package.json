@@ -18,6 +18,7 @@
     "check:look": "node scripts/check-look.mjs",
     "check:passes": "node scripts/check-passes.mjs",
     "check:temporal": "node scripts/check-temporal.mjs",
+    "check:strike": "node scripts/check-strike.mjs",
     "smoke:release": "pnpm build && node scripts/smoke-release.mjs",
     "bench": "pnpm build && node scripts/bench.mjs",
     "og:update": "node scripts/update-og.mjs",

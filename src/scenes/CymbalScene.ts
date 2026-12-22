@@ -1,4 +1,5 @@
 import type { ThreeWebGPUBackend } from '@backends/three-webgpu/ThreeWebGPUBackend';
+import { deriveAcoustics, type StrikeZone } from '@configurator/acoustics';
 import type { ConfiguratorStore } from '@configurator/ConfiguratorStore';
 import {
   type CymbalSpec,
@@ -23,10 +24,14 @@ import { deriveSurface } from '@configurator/surface';
 import type { Engine } from '@core/Engine';
 import type { FrameContext, SceneController } from '@core/Types';
 import * as THREE from 'three/webgpu';
+import { CymbalVoice } from '../audio/CymbalVoice';
 import { createCymbalGeometry } from './cymbal/geometry';
 import { HammerBake } from './cymbal/hammerBake';
 import { type CymbalMaterial, createCymbalMaterial } from './cymbal/material';
 import { SCENE_CONFIG } from './sceneConfig';
+
+const _axis = new THREE.Vector3();
+const _local = new THREE.Vector3();
 
 const listOptions = (labels: Record<string, string | { label: string }>): Record<string, string> =>
   Object.fromEntries(Object.entries(labels).map(([id, v]) => [typeof v === 'string' ? v : v.label, id]));
@@ -37,6 +42,9 @@ const listOptions = (labels: Record<string, string | { label: string }>): Record
  * - hammering fields re-stamp the height map
  * - every other field only moves uniforms of the custom `NodeMaterial`
  * No Three.js PBR materials, lights or surface textures are involved.
+ *
+ * Clicking the cymbal strikes it: the zone hit (bell, bow or edge) picks the sound, synthesised
+ * from the same spec, and the cymbal sways on its mount.
  */
 export class CymbalScene implements SceneController {
   private readonly engine: Engine;
@@ -52,6 +60,14 @@ export class CymbalScene implements SceneController {
   /** The height map is re-stamped inside the frame, right before the scene is drawn */
   private hammerDirty = true;
   private unsubscribe: (() => void) | null = null;
+
+  private voice: CymbalVoice | null = null;
+  private readonly pickTargets: THREE.Object3D[] = [];
+  private unsubscribeClick: (() => void) | null = null;
+  /** Sway after a strike: tilt axis in the horizontal plane, peak angle and time since the hit */
+  private readonly swayAxis = new THREE.Vector3(1, 0, 0);
+  private swayAngle = 0;
+  private swayTime = Number.POSITIVE_INFINITY;
 
   constructor(engine: Engine, backend: ThreeWebGPUBackend, store: ConfiguratorStore) {
     this.engine = engine;
@@ -91,6 +107,12 @@ export class CymbalScene implements SceneController {
 
     this.mesh = new THREE.Mesh(this.buildGeometry(), this.surface.material);
     this.root.add(this.mesh);
+    this.pickTargets.push(this.mesh);
+
+    this.voice = new CymbalVoice(this.engine.audio);
+    this.voice.setModel(deriveAcoustics(this.store.spec, this.shape));
+    this.engine.audio.enableProceduralReverb({ decaySec: 1.1, wetGain: 0.5 });
+    this.unsubscribeClick = this.engine.input.onClick.add(() => this.handleClick());
     this.unsubscribe = this.store.onChange.add((spec, previous) => this.handleChange(spec, previous));
 
     this.backend.defaultPostProfile.blend(SCENE_CONFIG.postProfile, 1);
@@ -136,7 +158,43 @@ export class CymbalScene implements SceneController {
       this.blows.maxDepth = hammerDepthOf(spec);
     }
     this.applySurface();
+    this.voice?.setModel(deriveAcoustics(spec, this.shape));
     this.backend.resetTemporalHistory();
+  }
+
+  private handleClick(): void {
+    const input = this.engine.input;
+    // Clicks on the UI above the canvas are not strikes
+    if (document.elementFromPoint(input.pixel.x, input.pixel.y) !== this.engine.canvas) return;
+    const hit = this.backend.picker.pick(input, this.pickTargets, false);
+    if (!hit || !this.mesh) return;
+
+    _local.copy(hit.point);
+    this.mesh.worldToLocal(_local);
+    const r = Math.hypot(_local.x, _local.z);
+    const { strike } = SCENE_CONFIG;
+    const zone: StrikeZone =
+      r < this.shape.bellRadius ? 'bell' : r > this.shape.radius * strike.edgeStart ? 'edge' : 'bow';
+    this.voice?.strike(zone, strike.velocity);
+
+    // The struck point dips: tilt around the horizontal axis perpendicular to it
+    if (r > 1e-4) {
+      _axis.set(_local.z / r, 0, -_local.x / r);
+      this.swayAxis.copy(_axis);
+      this.swayAngle = strike.swayAngle * strike.velocity * (r / this.shape.radius);
+      this.swayTime = 0;
+    }
+  }
+
+  private updateSway(dt: number): void {
+    const { swayDecay, swayFrequency } = SCENE_CONFIG.strike;
+    if (this.swayTime > swayDecay * 8) return;
+    this.swayTime += dt;
+    const angle =
+      this.swayAngle *
+      Math.exp(-this.swayTime / swayDecay) *
+      Math.sin(this.swayTime * swayFrequency * Math.PI * 2);
+    this.root.quaternion.setFromAxisAngle(this.swayAxis, angle);
   }
 
   private setupCamera(): void {
@@ -251,12 +309,18 @@ export class CymbalScene implements SceneController {
 
   update(ctx: FrameContext): void {
     if (this.hammerDirty) this.bakeHammering();
+    this.updateSway(ctx.dt);
     this.backend.cameraRig.update(ctx.dt, this.engine.input);
   }
 
   dispose(): void {
     this.unsubscribe?.();
     this.unsubscribe = null;
+    this.unsubscribeClick?.();
+    this.unsubscribeClick = null;
+    this.voice?.dispose();
+    this.voice = null;
+    this.pickTargets.length = 0;
     this.mesh?.geometry.dispose();
     this.mesh = null;
     this.surface?.material.dispose();

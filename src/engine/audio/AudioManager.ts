@@ -95,6 +95,19 @@ export class AudioManager {
     }
   }
 
+  /** Registers an already decoded or synthesised buffer under `id`, replacing any earlier one. */
+  setBuffer(id: string, buffer: AudioBuffer): void {
+    this.rawBuffers.delete(id);
+    this.buffers.set(id, buffer);
+  }
+
+  /** Drops the buffers whose id starts with `prefix`, e.g. sounds synthesised for a state that is gone. */
+  deleteBuffers(prefix: string): void {
+    for (const id of this.buffers.keys()) {
+      if (id.startsWith(prefix)) this.buffers.delete(id);
+    }
+  }
+
   setMasterVolume(volume: number, fadeSec = 0.05): void {
     this.masterVolume = clamp(volume, 0, 2);
     this.syncMasterGain(fadeSec);

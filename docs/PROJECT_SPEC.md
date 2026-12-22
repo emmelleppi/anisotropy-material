@@ -20,7 +20,7 @@ Valori estetici approvati: `src/scenes/sceneConfig.ts`. Non si toccano durante r
 - [x] **Fase 2 — Materiale "da fabbrica"**: lega, martellatura, tornitura e finitura guidano un `NodeMaterial` senza texture di superficie (`src/scenes/cymbal/material.ts`, `hammerBake.ts`, `src/configurator/hammering.ts`, `surface.ts`). Rimandati: finitura dual come preset, velatura colorata, lacca trasparente, iridescenza da diffrazione, area light LTC.
 - [ ] Fase 3 — UI del configuratore
 - [ ] Fase 4 — Contesto ed extra
-- [ ] Fase 5 — Suono
+- [x] **Fase 5 — Suono**: click sul piatto = colpo su campana, arco o bordo, sintetizzato dalla stessa spec (`src/configurator/acoustics.ts`, `src/audio/`). Fatta prima della Fase 3 perché non dipende dalla direzione visiva. Rimandati: forza del colpo variabile, glissando iniziale, fori, hi-hat chiuso, controllo volume/mute nella UI. Taratura fatta solo su misure dello spettro: va rifinita a orecchio.
 - [ ] Fase 6 — Hardening e rilascio
 
 ## Idea guida
@@ -137,6 +137,12 @@ Ha sostituito tutte le texture ereditate. Come è realizzato:
 - Pavimento con ombra di contatto analitica.
 
 ## Fase 5 — Suono
+
+Come è realizzato:
+
+- `deriveAcoustics(spec, shape)` produce il banco di modi (frequenza, T60, guadagno per zona) e il carattere (brillantezza, sustain, tendenza al wash). I modi sotto ~350 Hz sono attenuati: un disco piccolo rispetto alla lunghezza d'onda irradia poco.
+- `renderStrike` sintetizza il colpo offline in PCM mono, in un Worker; `CymbalVoice` lo riproduce come buffer tramite `AudioManager`. I tre colpi forti sono pre-renderizzati 250 ms dopo ogni modifica.
+- `pnpm check:strike` clicca il piatto in Chrome headless e verifica cosa arriva a Web Audio.
 
 Cliccando il piatto lo si colpisce e lo si sente; il suono cambia con le scelte.
 

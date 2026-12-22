@@ -86,6 +86,7 @@ Leggi **solo** i file pertinenti al task su cui stai lavorando:
 - `pnpm check:look` — pannello `?debug`: interruttori dei pass e round trip dei preset del look (stesso file, stesso frame)
 - `pnpm check:passes` — misura GTAO, bokeh, bloom, flare e AA su scene sintetiche con risposta nota (`scripts/lib/pass-rig.js`); eseguilo dopo ogni modifica in `post/`
 - `pnpm check:temporal` — stabilità della TRAA con history attiva (tremolio a posa ferma, scie in movimento); il golden usa un frame fermo e non può vederli
+- `pnpm check:strike` — click sul piatto in Chrome headless: zone diverse, suoni diversi; eseguilo dopo ogni modifica in `src/audio/` o `acoustics.ts`
 - `pnpm smoke:release` — build + smoke test della versione servita (assenza di strumenti dev, query pubbliche, fallback WebGL2, file e richieste)
 - `pnpm bench` — benchmark della build servita (p95 CPU/GPU, frame in ritardo, memoria e risorse GPU create a regime); `--query` confronta varianti nella stessa esecuzione
 - `pnpm og:update` — rigenera automaticamente `public/og-image.png` (`1200×630`) e `public/apple-touch-icon.png` (`180×180`) dallo screenshot WebGPU della scena
