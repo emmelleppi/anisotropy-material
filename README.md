@@ -45,6 +45,8 @@ Apri `http://localhost:3000/?debug&stats` per attivare Tweakpane + OrbitControls
 - `src/scenes/cymbal/geometry.ts` — solido di rivoluzione con spessore, bordo e foro
 - `src/scenes/cymbal/material.ts` — bronzo lavorato in TSL: tornitura da LUT cotta, ossido, riflessi dello studio cotto in Blender
 - `src/scenes/cymbal/hammerBake.ts` — colpi di martello stampati in una mappa di profondità
+- `src/scenes/cymbal/mount.ts` — asta: perno, guaina, feltri, dado a farfalla e tubi, in un solo `NodeMaterial`
+- `src/scenes/cymbal/studio.ts` — lettura dello studio cotto (`studio-env.png`) e BRDF d'ambiente, condivise da piatto e asta
 - `scripts/assets/bake_surface_maps.py` — cuoce `lathe.png` (riga di tornitura) e `metal-detail.png` (ondulazione e ossidazione) con `pnpm bake:maps`, via Blender headless
 - `scripts/assets/bake_studio_env.py` — modella lo studio fotografico, lo renderizza a 360° in Cycles e scrive `studio-env.png` prefiltrato, con `pnpm bake:env`
 - `src/configurator/` — modello dati del piatto, senza dipendenze GPU: spec, catalogo, forma fisica, colpi di martello, parametri di superficie, stato in URL

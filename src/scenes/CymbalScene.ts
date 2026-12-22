@@ -29,6 +29,7 @@ import { type Backdrop, createBackdrop } from './cymbal/backdrop';
 import { createCymbalGeometry } from './cymbal/geometry';
 import { HammerBake } from './cymbal/hammerBake';
 import { type CymbalMaterial, createCymbalMaterial } from './cymbal/material';
+import { type CymbalMount, createCymbalMount } from './cymbal/mount';
 import { SCENE_CONFIG } from './sceneConfig';
 
 /** Maps baked by `scripts/assets/bake_surface_maps.py`, in `public/textures/` */
@@ -60,6 +61,8 @@ export class CymbalScene implements SceneController {
   private readonly root = new THREE.Group();
   private mesh: THREE.Mesh | null = null;
   private surface: CymbalMaterial | null = null;
+  /** Stand hardware: it stays still while the cymbal sways on it */
+  private mount: CymbalMount | null = null;
   private hammerBake: HammerBake | null = null;
   private shape: CymbalShape;
   private blows: HammerBlows;
@@ -146,13 +149,17 @@ export class CymbalScene implements SceneController {
       mobile ? SCENE_CONFIG.cymbal.mobileHammerMap : SCENE_CONFIG.cymbal.desktopHammerMap,
       this.backend.renderer.getMaxAnisotropy()
     );
+    const envMap = this.createEnvMap();
     this.surface = createCymbalMaterial({
       hammerMap: this.hammerBake.target.texture,
       hammerTexel: this.hammerBake.texel,
       latheMap: this.createSurfaceMap('lathe'),
       detailMap: this.createSurfaceMap('metal-detail'),
-      envMap: this.createEnvMap(),
+      envMap,
     });
+    this.mount = createCymbalMount(envMap, this.shape);
+    this.mount.setGain(SCENE_CONFIG.studio.gain);
+    this.backend.scene.add(this.mount.mesh);
     this.surface.setLook(
       SCENE_CONFIG.studio.gain,
       SCENE_CONFIG.cymbal.hammerRelief,
@@ -207,6 +214,7 @@ export class CymbalScene implements SceneController {
         this.mesh.geometry.dispose();
         this.mesh.geometry = this.buildGeometry();
       }
+      this.mount?.setShape(this.shape);
     }
     if (shapeChanged || fieldsDiffer(spec, previous, HAMMER_FIELDS)) {
       this.blows = generateHammerBlows(spec, this.shape);
@@ -396,8 +404,10 @@ export class CymbalScene implements SceneController {
         undulation: SCENE_CONFIG.cymbal.undulation as number,
       };
       gui.sceneLooks.cymbal = look;
-      const applyLook = (): void =>
+      const applyLook = (): void => {
         this.surface?.setLook(look.studioGain, look.hammerRelief, look.tonalBands, look.undulation);
+        this.mount?.setGain(look.studioGain);
+      };
       lookFolder
         .addBinding(look, 'studioGain', { label: 'Studio Gain', min: 0, max: 4, step: 0.01 })
         .on('change', applyLook);
@@ -438,6 +448,11 @@ export class CymbalScene implements SceneController {
     this.mesh = null;
     this.surface?.material.dispose();
     this.surface = null;
+    if (this.mount) {
+      this.backend.scene.remove(this.mount.mesh);
+      this.mount.dispose();
+      this.mount = null;
+    }
     this.hammerBake?.dispose();
     this.hammerBake = null;
     this.backend.scene.remove(this.root);

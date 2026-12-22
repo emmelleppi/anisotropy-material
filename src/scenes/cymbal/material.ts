@@ -2,8 +2,6 @@ import type { FloatNode, Vec2Node, Vec3Node } from '@backends/three-webgpu/tsl/c
 import type { FaceSurface, SurfaceParams } from '@configurator/surface';
 import {
   abs,
-  acos,
-  atan,
   cameraPosition,
   clamp,
   cross,
@@ -17,7 +15,6 @@ import {
   fract,
   fwidth,
   length,
-  log2,
   max,
   min,
   mix,
@@ -39,6 +36,7 @@ import {
   vec4,
 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
+import { createStudio, envBrdf, FELT_RADIUS } from './studio';
 
 const TWO_PI = Math.PI * 2;
 /** Grooves along the width of `lathe.png` */
@@ -105,60 +103,6 @@ function valueNoise(p: Vec2Node): FloatNode {
   const c = hash21(i.add(vec2(0.0, 1.0)));
   const d = hash21(i.add(vec2(1.0, 1.0)));
   return mix(mix(a, b, w.x), mix(c, d, w.x), w.y);
-}
-
-/** Karis' analytic fit of the split-sum environment BRDF: no lookup texture. */
-function envBrdf(f0: Vec3Node, roughness: FloatNode, noV: FloatNode): Vec3Node {
-  const r = vec4(-1.0, -0.0275, -0.572, 0.022)
-    .mul(roughness)
-    .add(vec4(1.0, 0.0425, 1.04, -0.04));
-  const a004 = min(r.x.mul(r.x), exp2(noV.mul(-9.28)))
-    .mul(r.x)
-    .add(r.y);
-  const scale = a004.mul(-1.04).add(r.z);
-  const bias = a004.mul(1.04).add(r.w);
-  return f0.mul(scale).add(bias);
-}
-
-/**
- * Layout of `studio-env.png`, as written by `scripts/assets/bake_studio_env.py`: equirectangular
- * levels stacked top to bottom, each half the size of the one above and blurred twice as wide.
- */
-const ENV_SIZE = 512;
-const ENV_LEVELS = 6;
-/** Gaussian sigma of level 0, in radians */
-const ENV_SIGMA0 = 0.03;
-const ENV_MAX_RADIANCE = 32;
-/** Converts the half width of a soft edge, as the material thinks of blur, to a Gaussian sigma */
-const BLUR_TO_SIGMA = 0.6;
-
-/**
- * Radiance of the studio along `dir`, blurred by `blur`. The levels are prefiltered offline in
- * linear light, so there is no float texture, no mip chain and no PMREM at runtime: two fetches
- * of an 8-bit map, which is what lets the lobe afford several taps.
- */
-function createStudio(envMap: THREE.Texture): (dir: Vec3Node, blur: FloatNode) => Vec3Node {
-  const halfTexel = 0.5 / ENV_SIZE;
-  const fetchLevel = (u: FloatNode, v: FloatNode, level: FloatNode): Vec3Node => {
-    const scale = exp2(level.negate());
-    // Keep half a texel inside the level: its neighbours in the atlas are other levels
-    const au = clamp(u.mul(scale), halfTexel, scale.sub(halfTexel));
-    const av = clamp(v.mul(scale).mul(0.5), halfTexel, scale.mul(0.5).sub(halfTexel)).add(
-      scale.oneMinus()
-    );
-    const encoded = texture(envMap, vec2(au, av)).rgb;
-    return encoded.mul(encoded).mul(ENV_MAX_RADIANCE);
-  };
-  return (dir, blur) => {
-    const u = atan(dir.x, dir.z.negate())
-      .mul(1 / TWO_PI)
-      .add(0.5);
-    const v = acos(clamp(dir.y, -1.0, 1.0)).mul(1 / Math.PI);
-    const lod = clamp(log2(max(blur.mul(BLUR_TO_SIGMA / ENV_SIGMA0), float(1.0))), 0.0, ENV_LEVELS - 1);
-    const lower = floor(lod);
-    const upper = min(lower.add(1.0), float(ENV_LEVELS - 1));
-    return mix(fetchLevel(u, v, lower), fetchLevel(u, v, upper), lod.sub(lower));
-  };
 }
 
 const faceVector = (f: FaceSurface): [number, number, number, number] => [
@@ -313,11 +257,12 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
     const hasBell = step(2e-3, uDimensions.y);
     const beside = exp2(max(r.sub(bellR), float(0.0)).div(bellR.mul(0.22)).negate());
     const inside = smoothstep(bellR.mul(0.7), bellR.mul(1.05), r).oneMinus();
-    const hole = exp2(max(r.sub(0.00635), float(0.0)).div(0.004).negate());
+    // The felt of the mount sits on the hole and shades a ring of metal around itself
+    const hole = exp2(max(r.sub(FELT_RADIUS), float(0.0)).div(0.006).negate());
     const occlusion = float(1.0)
       .sub(beside.mul(step(bellR, r)).mul(isTop).mul(hasBell).mul(0.3))
       .sub(inside.mul(isTop.oneMinus()).mul(hasBell).mul(0.45))
-      .mul(hole.mul(0.6).oneMinus())
+      .mul(hole.mul(0.5).oneMinus())
       .toVar();
 
     // --- Shading frame in world space

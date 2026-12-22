@@ -2,6 +2,10 @@
 
 Stato al commit `3999184`, catturati in Chrome headless (WebGPU).
 
+## Asta con feltri e dado a farfalla
+
+![Mount](mount.jpg)
+
 ## Strisce nitide (in alto: prima e dopo) e nuclei scuri nei colpi di martello (in basso)
 
 ![Sharp streaks and dark cores](look-sharp-streaks-dark-cores.jpg)
