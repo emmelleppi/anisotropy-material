@@ -1,0 +1,334 @@
+import type { ConfiguratorStore } from '@configurator/ConfiguratorStore';
+import { type CymbalSpec, createSpec, MAX_SEED } from '@configurator/CymbalSpec';
+import {
+  ALLOYS,
+  BELL_SHAPES,
+  CYMBAL_TYPES,
+  FINISHES,
+  HAMMER_PATTERNS,
+  INCH,
+  LATHE_COVERAGES,
+  LATHE_STYLES,
+  WEIGHT_CLASSES,
+} from '@configurator/catalog';
+import { deriveShape } from '@configurator/profile';
+
+export interface ConfiguratorPanelOptions {
+  /** Named camera views offered as buttons */
+  views: readonly string[];
+  onView(name: string): void;
+  /**
+   * Reports where the centre of the area left free by the panel sits, as an offset in CSS pixels
+   * from the centre of the window. Called whenever the panel opens, closes or is resized.
+   */
+  onLayout(shiftX: number, shiftY: number): void;
+  /** Toggles the sound and returns whether it is now muted */
+  onToggleMute(): boolean;
+}
+
+type Labels<K extends string> = Record<K, string | { label: string }>;
+type KeysOf<T> = { [K in keyof CymbalSpec]: CymbalSpec[K] extends T ? K : never }[keyof CymbalSpec];
+/** Brings one control in line with the spec. */
+type Sync = (spec: CymbalSpec) => void;
+
+/** Below this width the panel starts closed so the cymbal is seen first. */
+const COLLAPSE_BELOW = 760;
+
+const labelOf = (entry: string | { label: string }): string =>
+  typeof entry === 'string' ? entry : entry.label;
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className = '',
+  text = ''
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+/**
+ * Production UI of the configurator: plain HTML controls in the order a cymbal is made.
+ * It only talks to the `ConfiguratorStore`, so it knows nothing about the renderer.
+ */
+export class ConfiguratorPanel {
+  private readonly root = el('aside', 'panel');
+  private readonly summary = el('p', 'panel__summary');
+  private readonly syncs: Sync[] = [];
+  private readonly store: ConfiguratorStore;
+  private readonly unsubscribe: () => void;
+  private readonly onLayout: ConfiguratorPanelOptions['onLayout'];
+  private readonly resizeObserver: ResizeObserver;
+  private nextId = 0;
+
+  constructor(parent: HTMLElement, store: ConfiguratorStore, options: ConfiguratorPanelOptions) {
+    this.store = store;
+    this.onLayout = options.onLayout;
+    this.root.setAttribute('aria-label', 'Cymbal configurator');
+
+    const body = el('div', 'panel__body');
+    body.id = 'panel-body';
+    const toggle = el('button', 'panel__toggle');
+    toggle.type = 'button';
+    toggle.setAttribute('aria-controls', body.id);
+    const setOpen = (open: boolean): void => {
+      this.root.dataset.open = String(open);
+      toggle.setAttribute('aria-expanded', String(open));
+      toggle.textContent = open ? 'Hide' : 'Configure';
+      body.hidden = !open;
+    };
+    toggle.addEventListener('click', () => setOpen(this.root.dataset.open !== 'true'));
+
+    const header = el('header', 'panel__header');
+    const heading = el('div');
+    heading.append(el('h1', 'panel__title', 'Cymbal'), this.summary);
+    header.append(heading, toggle);
+
+    body.append(
+      this.section('Type & size', true, [
+        this.choice('type', 'Type', CYMBAL_TYPES),
+        this.diameter(),
+        this.select('weight', 'Weight', WEIGHT_CLASSES),
+      ]),
+      this.section('Bell & profile', false, [
+        this.select('bellShape', 'Bell', BELL_SHAPES),
+        this.range('bellSize', 'Bell size', (s) => s.bellShape !== 'none'),
+        this.range('bellHeight', 'Bell height', (s) => s.bellShape !== 'none'),
+        this.range('profile', 'Bow height'),
+        this.range('taper', 'Taper to the edge'),
+      ]),
+      this.section('Alloy', false, [this.select('alloy', 'Metal', ALLOYS)]),
+      this.section('Hammering', false, [
+        this.select('hammerPattern', 'Pattern', HAMMER_PATTERNS),
+        this.range('hammerDensity', 'Density', (s) => s.hammerPattern !== 'none'),
+        this.range('hammerSize', 'Hammer size', (s) => s.hammerPattern !== 'none'),
+        this.range('hammerDepth', 'Depth', (s) => s.hammerPattern !== 'none'),
+        this.checkbox('hammerBell', 'Hammer the bell too', (s) => s.hammerPattern !== 'none'),
+        this.button('Hammer it again', () =>
+          this.store.update({ hammerSeed: Math.floor(Math.random() * (MAX_SEED + 1)) })
+        ),
+      ]),
+      this.section('Lathing', false, [
+        this.select('latheTop', 'Top', LATHE_STYLES),
+        this.select('latheCoverage', 'Top coverage', LATHE_COVERAGES, (s) => s.latheTop !== 'none'),
+        this.checkbox('latheRawBell', 'Leave the bell raw', (s) => s.latheTop !== 'none'),
+        this.select('latheBottom', 'Underside', LATHE_STYLES),
+      ]),
+      this.section('Finish', false, [this.select('finish', 'Finish', FINISHES)]),
+      this.footer(options)
+    );
+
+    this.root.append(header, body);
+    parent.append(this.root);
+    setOpen(window.innerWidth >= COLLAPSE_BELOW);
+
+    // Fires on open and close, on a window resize and when the summary wraps
+    this.resizeObserver = new ResizeObserver(this.reportLayout);
+    this.resizeObserver.observe(this.root);
+    window.addEventListener('resize', this.reportLayout, { passive: true });
+
+    this.unsubscribe = this.store.onChange.add((spec) => this.sync(spec));
+    this.sync(this.store.spec);
+  }
+
+  dispose(): void {
+    this.unsubscribe();
+    this.resizeObserver.disconnect();
+    window.removeEventListener('resize', this.reportLayout);
+    this.onLayout(0, 0);
+    this.syncs.length = 0;
+    this.root.remove();
+  }
+
+  private readonly reportLayout = (): void => {
+    const rect = this.root.getBoundingClientRect();
+    const width = window.innerWidth;
+    if (rect.width >= width - 1) {
+      // Sheet along the bottom edge
+      this.onLayout(0, -(window.innerHeight - rect.top) / 2);
+    } else if (this.root.dataset.open !== 'true') {
+      // Closed on a wide screen: only a small card in a corner
+      this.onLayout(0, 0);
+    } else if (rect.left + rect.width / 2 > width / 2) {
+      this.onLayout(-(width - rect.left) / 2, 0);
+    } else {
+      this.onLayout(rect.right / 2, 0);
+    }
+  };
+
+  private sync(spec: CymbalSpec): void {
+    for (const sync of this.syncs) sync(spec);
+    const shape = deriveShape(spec);
+    const mm = (metres: number): string => (metres * 1000).toFixed(2);
+    this.summary.textContent =
+      `${spec.diameter}″ ${CYMBAL_TYPES[spec.type].label} · ${Math.round(shape.mass * 1000)} g · ` +
+      `${mm(shape.centerThickness)} mm at the bell, ${mm(shape.edgeThickness)} mm at the edge`;
+  }
+
+  private id(): string {
+    return `panel-control-${this.nextId++}`;
+  }
+
+  private section(title: string, open: boolean, controls: HTMLElement[]): HTMLElement {
+    const details = el('details', 'panel__section');
+    details.open = open;
+    details.append(el('summary', '', title), ...controls);
+    return details;
+  }
+
+  private field(label: string, control: HTMLElement, value?: HTMLElement): HTMLElement {
+    const row = el('div', 'panel__field');
+    const caption = el('label', '', label);
+    control.id = this.id();
+    caption.htmlFor = control.id;
+    const head = el('div', 'panel__label');
+    head.append(caption);
+    if (value) head.append(value);
+    row.append(head, control);
+    return row;
+  }
+
+  private select<K extends KeysOf<string>>(
+    key: K,
+    label: string,
+    options: Labels<CymbalSpec[K] & string>,
+    enabled?: (spec: CymbalSpec) => boolean
+  ): HTMLElement {
+    const select = el('select');
+    for (const [value, entry] of Object.entries<string | { label: string }>(options)) {
+      const option = el('option', '', labelOf(entry));
+      option.value = value;
+      select.append(option);
+    }
+    select.addEventListener('change', () => this.store.update({ [key]: select.value }));
+    this.syncs.push((spec) => {
+      select.value = spec[key];
+      if (enabled) select.disabled = !enabled(spec);
+    });
+    return this.field(label, select);
+  }
+
+  /** A short list shown as a row of buttons. */
+  private choice<K extends KeysOf<string>>(
+    key: K,
+    label: string,
+    options: Labels<CymbalSpec[K] & string>
+  ): HTMLElement {
+    const group = el('fieldset', 'panel__choice');
+    group.append(el('legend', '', label));
+    const name = this.id();
+    for (const [value, entry] of Object.entries<string | { label: string }>(options)) {
+      const option = el('label');
+      const input = el('input');
+      input.type = 'radio';
+      input.name = name;
+      input.value = value;
+      input.addEventListener('change', () => this.store.update({ [key]: value }));
+      this.syncs.push((spec) => {
+        input.checked = spec[key] === value;
+      });
+      option.append(input, el('span', '', labelOf(entry)));
+      group.append(option);
+    }
+    return group;
+  }
+
+  private range(
+    key: KeysOf<number>,
+    label: string,
+    enabled?: (spec: CymbalSpec) => boolean
+  ): HTMLElement {
+    const input = el('input');
+    input.type = 'range';
+    input.min = '0';
+    input.max = '1';
+    input.step = '0.01';
+    input.addEventListener('input', () => this.store.update({ [key]: Number(input.value) }));
+    this.syncs.push((spec) => {
+      input.value = String(spec[key]);
+      if (enabled) input.disabled = !enabled(spec);
+    });
+    return this.field(label, input);
+  }
+
+  /** Diameter in whole inches, within the range the type is made in. */
+  private diameter(): HTMLElement {
+    const input = el('input');
+    input.type = 'range';
+    input.step = '1';
+    const value = el('output', 'panel__value');
+    input.addEventListener('input', () => this.store.update({ diameter: Number(input.value) }));
+    this.syncs.push((spec) => {
+      const info = CYMBAL_TYPES[spec.type];
+      input.min = String(info.minDiameter);
+      input.max = String(info.maxDiameter);
+      input.value = String(spec.diameter);
+      value.textContent = `${spec.diameter}″ · ${(spec.diameter * INCH * 100).toFixed(1)} cm`;
+    });
+    const field = this.field('Diameter', input, value);
+    value.htmlFor = input.id;
+    return field;
+  }
+
+  private checkbox(
+    key: KeysOf<boolean>,
+    label: string,
+    enabled?: (spec: CymbalSpec) => boolean
+  ): HTMLElement {
+    const row = el('label', 'panel__check');
+    const input = el('input');
+    input.type = 'checkbox';
+    input.addEventListener('change', () => this.store.update({ [key]: input.checked }));
+    this.syncs.push((spec) => {
+      input.checked = spec[key];
+      if (enabled) input.disabled = !enabled(spec);
+    });
+    row.append(input, el('span', '', label));
+    return row;
+  }
+
+  private button(label: string, onClick: () => void): HTMLButtonElement {
+    const button = el('button', 'panel__button', label);
+    button.type = 'button';
+    button.addEventListener('click', onClick);
+    return button;
+  }
+
+  private footer(options: ConfiguratorPanelOptions): HTMLElement {
+    const footer = el('footer', 'panel__footer');
+
+    const views = el('div', 'panel__row');
+    views.setAttribute('role', 'group');
+    views.setAttribute('aria-label', 'Camera view');
+    for (const name of options.views) {
+      views.append(this.button(name[0]!.toUpperCase() + name.slice(1), () => options.onView(name)));
+    }
+
+    const actions = el('div', 'panel__row');
+    const sound = this.button('Sound on', () => {
+      const muted = options.onToggleMute();
+      sound.textContent = muted ? 'Sound off' : 'Sound on';
+      sound.setAttribute('aria-pressed', String(!muted));
+    });
+    sound.setAttribute('aria-pressed', 'true');
+    const copy = this.button('Copy link', () => {
+      void navigator.clipboard?.writeText(window.location.href).then(
+        () => {
+          copy.textContent = 'Link copied';
+        },
+        () => {
+          copy.textContent = 'Copy failed';
+        }
+      );
+    });
+    copy.addEventListener('blur', () => {
+      copy.textContent = 'Copy link';
+    });
+    const reset = this.button('Reset', () => this.store.update(createSpec(this.store.spec.type)));
+    actions.append(sound, copy, reset);
+
+    footer.append(el('h2', 'panel__caption', 'View'), views, actions);
+    return footer;
+  }
+}

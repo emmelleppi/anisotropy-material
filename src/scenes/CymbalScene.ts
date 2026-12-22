@@ -66,6 +66,8 @@ export class CymbalScene implements SceneController {
   private unsubscribeClick: (() => void) | null = null;
   /** Sway after a strike: tilt axis in the horizontal plane, peak angle and time since the hit */
   private readonly swayAxis = new THREE.Vector3(1, 0, 0);
+  private frameShiftX = 0;
+  private frameShiftY = 0;
   private swayAngle = 0;
   private swayTime = Number.POSITIVE_INFINITY;
 
@@ -201,19 +203,10 @@ export class CymbalScene implements SceneController {
     const rig = this.backend.cameraRig;
     const { fov, zoomSpeed, near, far, minDistance, maxDistance, views } = SCENE_CONFIG.camera;
     const requested = new URLSearchParams(window.location.search).get('view') ?? '';
-    const view = views[(requested in views ? requested : 'hero') as keyof typeof views];
-    const scale = this.shape.radius;
 
     rig.camera.near = near;
     rig.camera.far = far;
     rig.baseFov = fov;
-    rig.target.set(view.target[0], view.target[1], view.target[2]).multiplyScalar(scale);
-    rig.basePosition
-      .set(view.position[0], view.position[1], view.position[2])
-      .multiplyScalar(scale)
-      .add(rig.target);
-    rig.camera.position.copy(rig.basePosition);
-    rig.camera.lookAt(rig.target);
     rig.resize(this.engine.viewport);
 
     // A configurator is always orbitable, not only under `?debug`
@@ -221,8 +214,57 @@ export class CymbalScene implements SceneController {
     orbit.zoomSpeed = zoomSpeed;
     orbit.minDistance = minDistance;
     orbit.maxDistance = maxDistance;
+    this.setView(requested in views ? requested : 'hero');
+  }
+
+  /**
+   * Shifts the picture so the cymbal sits in the middle of the area the UI leaves free.
+   * `x` and `y` are the offset of that area's centre from the centre of the viewport, in CSS pixels.
+   */
+  setFrameShift(x: number, y: number): void {
+    this.frameShiftX = x;
+    this.frameShiftY = y;
+    this.applyFrameShift();
+  }
+
+  resize(): void {
+    this.applyFrameShift();
+  }
+
+  private applyFrameShift(): void {
+    const { cssWidth, cssHeight } = this.engine.viewport;
+    const camera = this.backend.cameraRig.camera;
+    if (this.frameShiftX === 0 && this.frameShiftY === 0) camera.clearViewOffset();
+    else
+      camera.setViewOffset(
+        cssWidth,
+        cssHeight,
+        -this.frameShiftX,
+        -this.frameShiftY,
+        cssWidth,
+        cssHeight
+      );
+    this.backend.resetTemporalHistory();
+  }
+
+  /** Moves the camera to one of the named views of `SCENE_CONFIG.camera.views`; unknown names are ignored. */
+  setView(name: string): void {
+    const { views } = SCENE_CONFIG.camera;
+    if (!(name in views)) return;
+    const view = views[name as keyof typeof views];
+    const rig = this.backend.cameraRig;
+    const scale = this.shape.radius;
+    rig.target.set(view.target[0], view.target[1], view.target[2]).multiplyScalar(scale);
+    rig.basePosition
+      .set(view.position[0], view.position[1], view.position[2])
+      .multiplyScalar(scale)
+      .add(rig.target);
+    rig.camera.position.copy(rig.basePosition);
+    rig.camera.lookAt(rig.target);
+    const orbit = rig.enableOrbitControls(this.engine.canvas);
     orbit.target.copy(rig.target);
     orbit.update();
+    this.backend.resetTemporalHistory();
   }
 
   private setupDebugGui(): void {

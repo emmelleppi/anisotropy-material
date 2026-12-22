@@ -60,6 +60,7 @@ CI: lint, typecheck, test e build. `golden`, `smoke:*`, `check:*` e `bench` rich
 - `pnpm check:passes` — effetto misurato dei pass opzionali su scene sintetiche con risposta nota, in WebGPU e WebGL2
 - `pnpm check:temporal` — stabilità della TRAA con history attiva: tremolio a posa ferma e scie in movimento, in WebGPU e WebGL2
 - `pnpm check:strike` — clicca il piatto in Chrome headless: campana, arco e bordo devono far partire suoni diversi, lo sfondo nessuno
+- `pnpm check:ui` — guida il pannello del configuratore in Chrome headless: i controlli cambiano piatto e link, il pannello non suona
 - `pnpm smoke:release` — build e prova della versione servita: nessuno strumento di sviluppo, query pubbliche, fallback WebGL2, file e richieste
 - `pnpm bench` — benchmark della build servita: p50/p95 di CPU e GPU, frame in ritardo, memoria GPU e risorse create a regime. Confronti con `--query`
 - `pnpm og:update` — rigenera `public/og-image.png` (`1200×630`) e `public/apple-touch-icon.png` (`180×180`) dalla scena WebGPU live

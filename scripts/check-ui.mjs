@@ -1,0 +1,144 @@
+/**
+ * Drives the configurator panel in headless Chrome: its controls must change the cymbal and the
+ * link, the cymbal must stay playable where the panel leaves it, and the panel itself must not play.
+ */
+import assert from 'node:assert/strict';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
+import { launchBrowser, serverUrl } from './lib/browser.mjs';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+let server;
+let browser;
+try {
+  server = await createServer({
+    root: ROOT,
+    server: { host: '127.0.0.1', port: 0 },
+    logLevel: 'silent',
+  });
+  await server.listen();
+  browser = await launchBrowser({
+    width: 1280,
+    height: 720,
+    args: ['--autoplay-policy=no-user-gesture-required'],
+  });
+  await browser.addInitScript(() => {
+    window.__strikes = 0;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      window.__strikes++;
+      return start.apply(this, args);
+    };
+  });
+  await browser.open(`${serverUrl(server)}?dpr=1`);
+  await browser.waitReady();
+
+  const state = () =>
+    browser.evaluate(() => {
+      const panel = document.querySelector('.panel');
+      const field = (label) =>
+        [...panel.querySelectorAll('.panel__field')].find(
+          (f) => f.querySelector('label').textContent === label
+        );
+      return {
+        search: location.search,
+        summary: panel.querySelector('.panel__summary').textContent,
+        diameterMax: field('Diameter').querySelector('input').max,
+        bellSizeDisabled: field('Bell size').querySelector('input').disabled,
+        open: panel.dataset.open,
+        bodyHidden: panel.querySelector('.panel__body').hidden,
+        unlabelled: [...panel.querySelectorAll('select, input')].filter((c) => !c.labels?.length).length,
+      };
+    });
+  const set = (label, value) =>
+    browser.evaluate(
+      (label, value) => {
+        const panel = document.querySelector('.panel');
+        const radio = [...panel.querySelectorAll('input[type=radio]')].find(
+          (r) => r.parentElement.textContent === value
+        );
+        if (radio) return radio.click();
+        const control = [...panel.querySelectorAll('.panel__field')]
+          .find((f) => f.querySelector('label').textContent === label)
+          .querySelector('select, input');
+        control.value = value;
+        control.dispatchEvent(
+          new Event(control.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })
+        );
+      },
+      label,
+      value
+    );
+  const click = (x, y) =>
+    browser.evaluate(
+      async (x, y) => {
+        const before = window.__strikes;
+        const target = document.elementFromPoint(x, y);
+        const init = { clientX: x, clientY: y, bubbles: true, pointerId: 1, isPrimary: true };
+        for (const type of ['pointermove', 'pointerdown', 'pointerup'])
+          target.dispatchEvent(new PointerEvent(type, init));
+        await new Promise((r) => setTimeout(r, 900));
+        return { strikes: window.__strikes - before, onCanvas: target.tagName === 'CANVAS' };
+      },
+      x,
+      y
+    );
+
+  const initial = await state();
+  assert.equal(initial.open, 'true', 'The panel should start open on a wide screen');
+  assert.equal(initial.unlabelled, 0, 'Every control needs a label');
+  assert.match(initial.summary, /18″ Crash/);
+
+  // The panel sits on the right: the cymbal is centred in what is left, and still playable there
+  const panelLeft = await browser.evaluate(
+    () => document.querySelector('.panel').getBoundingClientRect().left
+  );
+  const onCymbal = await click(panelLeft / 2 + 120, 430);
+  assert.deepEqual(
+    onCymbal,
+    { strikes: 1, onCanvas: true },
+    'Cymbal not under the pointer where the panel leaves it'
+  );
+  const onPanel = await click(panelLeft + 40, 40);
+  assert.deepEqual(onPanel, { strikes: 0, onCanvas: false }, 'A click on the panel played the cymbal');
+
+  await set('Type', 'China');
+  await set('Weight', 'heavy');
+  await set('Diameter', '20');
+  await set('Bell', 'none');
+  await set('Finish', 'brilliant');
+  const changed = await state();
+  for (const part of ['type=china', 'weight=heavy', 'size=20', 'bell=none', 'finish=brilliant']) {
+    assert.ok(changed.search.includes(part), `${part} missing from ${changed.search}`);
+  }
+  assert.match(changed.summary, /20″ China/);
+  assert.equal(changed.diameterMax, '22', 'Diameter range did not follow the type');
+  assert.equal(changed.bellSizeDisabled, true, 'Bell sliders should be off on a cymbal with no bell');
+
+  await browser.evaluate(() => document.querySelector('.panel__toggle').click());
+  const closed = await state();
+  assert.equal(closed.bodyHidden, true);
+
+  await browser.evaluate(() => {
+    document.querySelector('.panel__toggle').click();
+    [...document.querySelectorAll('.panel__button')].find((b) => b.textContent === 'Reset').click();
+    [...document.querySelectorAll('.panel__button')].find((b) => b.textContent === 'Under').click();
+  });
+  await browser.waitReady(3);
+  const reset = await state();
+  assert.ok(
+    !reset.search.includes('finish=') && reset.search.includes('type=china'),
+    `Reset left ${reset.search}`
+  );
+
+  assert.deepEqual(browser.errors, [], `Console errors:\n${browser.errors.join('\n')}`);
+  console.log('[check:ui] all passed.');
+} catch (error) {
+  console.error(`[check:ui] FAIL: ${error.stack ?? error}`);
+  process.exitCode = 1;
+} finally {
+  await browser?.close();
+  await server?.close();
+}

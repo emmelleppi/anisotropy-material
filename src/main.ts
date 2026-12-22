@@ -4,6 +4,8 @@ import { ConfiguratorStore } from '@configurator/ConfiguratorStore';
 import { specFromQuery, specToQuery } from '@configurator/urlState';
 import { Engine } from '@core/Engine';
 import { CymbalScene } from '@scenes/CymbalScene';
+import { SCENE_CONFIG } from '@scenes/sceneConfig';
+import { ConfiguratorPanel } from './ui/ConfiguratorPanel';
 
 async function bootstrap(): Promise<void> {
   const canvas = document.getElementById('app-canvas') as HTMLCanvasElement | null;
@@ -26,8 +28,18 @@ async function bootstrap(): Promise<void> {
   });
   const scene = new CymbalScene(engine, backend, store);
 
+  let panel: ConfiguratorPanel | null = null;
   if (engine.settings.hideUi) {
     document.querySelector<HTMLElement>('.overlay-hint')?.style.setProperty('display', 'none');
+  } else {
+    panel = new ConfiguratorPanel(document.body, store, {
+      views: Object.keys(SCENE_CONFIG.camera.views),
+      onView: (name) => scene.setView(name),
+      onLayout: (x, y) => scene.setFrameShift(x, y),
+      onToggleMute: () => engine.audio.toggleMute(),
+    });
+    // The look-dev pane sits on the right: keep the two apart
+    if (engine.settings.debug) document.body.classList.add('is-debug');
   }
 
   engine.onLoadProgress.add((progress) => {
@@ -49,6 +61,7 @@ async function bootstrap(): Promise<void> {
   // Clean HMR disposal in Vite dev
   if (import.meta.hot) {
     import.meta.hot.dispose(() => {
+      panel?.dispose();
       engine.dispose();
       store.dispose();
     });

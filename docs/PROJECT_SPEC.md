@@ -18,7 +18,7 @@ Valori estetici approvati: `src/scenes/sceneConfig.ts`. Non si toccano durante r
 - [x] **Fase 0 — Migrazione**: rimossi React/r3f/drei/leva/postprocessing/mikktspace/glslify; progetto riallineato al template; shader GLSL portato in TSL (`src/scenes/cymbalMaterial.ts`).
 - [x] **Fase 1 — Modello dati e geometria parametrica**: `src/configurator/` (spec, catalogo, profilo, stato in URL, store) e `src/scenes/cymbal/geometry.ts`. Controlli di forma sotto `?debug`; il materiale è ancora quello ereditato.
 - [x] **Fase 2 — Materiale "da fabbrica"**: lega, martellatura, tornitura e finitura guidano un `NodeMaterial` senza texture di superficie (`src/scenes/cymbal/material.ts`, `hammerBake.ts`, `src/configurator/hammering.ts`, `surface.ts`). Rimandati: finitura dual come preset, velatura colorata, lacca trasparente, iridescenza da diffrazione, area light LTC.
-- [ ] Fase 3 — UI del configuratore
+- [ ] **Fase 3 — UI del configuratore** (in corso): prima versione semplice in `src/ui/ConfiguratorPanel.ts`, con controlli HTML nativi nell'ordine di fabbrica, viste, audio on/off, copia link e reset. Il piatto viene ricentrato nell'area lasciata libera dal pannello (`CymbalScene.setFrameShift`). Mancano: direzione visiva, preset, transizioni di camera, anteprime delle opzioni, testi in italiano.
 - [ ] Fase 4 — Contesto ed extra
 - [x] **Fase 5 — Suono**: click sul piatto = colpo su campana, arco o bordo, sintetizzato dalla stessa spec (`src/configurator/acoustics.ts`, `src/audio/`). Fatta prima della Fase 3 perché non dipende dalla direzione visiva. Rimandati: forza del colpo variabile, glissando iniziale, fori, hi-hat chiuso, controllo volume/mute nella UI. Taratura fatta solo su misure dello spettro: va rifinita a orecchio.
 - [ ] Fase 6 — Hardening e rilascio
@@ -120,6 +120,8 @@ Ha sostituito tutte le texture ereditate. Come è realizzato:
 **Luce** — un piatto si legge dai riflessi, quindi serve uno studio: softbox analitici o area light al posto dell'unica luce puntiforme, e IBL anisotropo a più campioni lungo l'asse del lobo (il singolo campione attuale sfoca la striscia radiale). Iridescenza da diffrazione sulla tornitura fine come opzione, a intensità bassa.
 
 ## Fase 3 — UI del configuratore
+
+`pnpm check:ui` guida il pannello in Chrome headless (controlli → link e piatto, click sul piatto ricentrato, click sul pannello muto).
 
 - UI HTML di produzione; Tweakpane resta solo per il look-dev sotto `?debug`.
 - Passi nell'ordine di fabbrica: tipo → misura e peso → campana e profilo → lega → martellatura → tornitura (sopra / sotto) → finitura → extra.
