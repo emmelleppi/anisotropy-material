@@ -65,9 +65,9 @@ export function generateHammerBlows(spec: CymbalSpec, shape: CymbalShape): Hamme
     data[o] = x;
     data[o + 1] = z;
     // A hand varies the force and the angle of every blow; a machine barely does
-    data[o + 2] = radius * (hand ? 0.7 + random() * 0.6 : 0.95 + random() * 0.1);
-    data[o + 3] = hand ? 0.45 + random() * 0.55 : 0.85 + random() * 0.15;
-    data[o + 4] = hand ? 1 + random() * 0.45 : 1;
+    data[o + 2] = radius * (hand ? 0.62 + random() * 0.76 : 0.95 + random() * 0.1);
+    data[o + 3] = hand ? 0.23 + random() ** 1.25 * 0.77 : 0.85 + random() * 0.15;
+    data[o + 4] = hand ? 1 + random() * 0.66 : 1;
     data[o + 5] = random() * Math.PI;
     count++;
   };
@@ -76,17 +76,22 @@ export function generateHammerBlows(spec: CymbalSpec, shape: CymbalShape): Hamme
   const spacing = radius * Math.sqrt(Math.PI / coverage);
 
   if (hand) {
-    // Dart throwing on a grid: uniform over the annulus, rejecting blows too close to an earlier one
-    const minDist = spacing * 0.72;
+    // Let strokes run together in short groups without repeatedly striking one spot.
+    const minDist = spacing * 0.48;
     const cell = minDist / Math.SQRT2;
     const side = Math.ceil((outer * 2) / cell);
     const grid = new Int32Array(side * side).fill(-1);
     const maxAttempts = target * 14;
     for (let attempt = 0; attempt < maxAttempts && count < target; attempt++) {
-      const r = Math.sqrt(inner * inner + random() * (outer * outer - inner * inner));
+      const follow = count > 0 && random() < 0.42;
+      const r = follow
+        ? spacing * (0.53 + random() * 0.64)
+        : Math.sqrt(inner * inner + random() * (outer * outer - inner * inner));
       const a = random() * Math.PI * 2;
-      const x = Math.cos(a) * r;
-      const z = Math.sin(a) * r;
+      const last = (count - 1) * BLOW_STRIDE;
+      const x = Math.cos(a) * r + (follow ? data[last]! : 0);
+      const z = Math.sin(a) * r + (follow ? data[last + 1]! : 0);
+      if (follow && (x * x + z * z < inner * inner || x * x + z * z > outer * outer)) continue;
       const gx = Math.floor((x + outer) / cell);
       const gz = Math.floor((z + outer) / cell);
       let free = true;

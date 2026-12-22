@@ -1,14 +1,16 @@
 # Screenshots
 
-Stato al commit `3999184`, catturati in Chrome headless (WebGPU).
+Chrome headless, WebGPU. In alto il confronto con `f307ace`, in basso il bordo e la campana con i dettagli di usura.
 
-## Pavimento e treppiede
-
-![Floor and stand](floor-and-stand.jpg)
+![Bronzo prima e dopo, bordo e campana](look-handling.jpg)
 
 ## Asta con feltri e dado a farfalla
 
 ![Mount](mount.jpg)
+
+## Iterazioni precedenti
+
+![Floor and stand](floor-and-stand.jpg)
 
 ## Strisce nitide (in alto: prima e dopo) e nuclei scuri nei colpi di martello (in basso)
 

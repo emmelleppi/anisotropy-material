@@ -29,7 +29,7 @@ export const STAND_FEET: readonly (readonly [number, number])[] = [30, 150, 270]
 });
 
 /** Radius of the felt washers that hold the cymbal, in metres */
-export const FELT_RADIUS = 0.019;
+export const FELT_RADIUS = 0.017;
 
 /** Karis' analytic fit of the split-sum environment BRDF: no lookup texture. */
 export function envBrdf(f0: Vec3Node, roughness: FloatNode, noV: FloatNode): Vec3Node {

@@ -35,9 +35,9 @@ const LENS_APERTURE = 0.025;
  * Where the key light of the baked studio throws the shadow of the cymbal, per metre of height.
  * Follows the `key` panel of `scripts/assets/bake_studio_env.py`.
  */
-const KEY_SHADOW_OFFSET = [-0.075, 0.775] as const;
+const KEY_SHADOW_OFFSET = [0.54 / 0.86, 0.68 / 0.86] as const;
 /** How fast the edge of a shadow softens with the height of what casts it: the key is a softbox */
-const PENUMBRA = 0.13;
+const PENUMBRA = 0.24;
 /**
  * The parts of the stand thick enough to shade the floor, as segments from (x, z, height) to
  * (x, z, height) with a radius: the pole, and each pair of legs taken as one. Sizes as in
@@ -45,7 +45,7 @@ const PENUMBRA = 0.13;
  */
 const STAND_SHADOWS: readonly (readonly [readonly number[], readonly number[], number])[] = [
   [[0, 0, 0.08], [0, 0, FLOOR_DEPTH], 0.011],
-  ...STAND_FEET.map(([x, z]) => [[x * 0.067, z * 0.067, 0.474], [x, z, 0.016], 0.014] as const),
+  ...STAND_FEET.map(([x, z]) => [[x / 18, z / 18, 0.354], [x, z, 0.016], 0.014] as const),
 ];
 
 export interface StudioFloor {
@@ -95,7 +95,7 @@ export function createStudioFloor(envMap: THREE.Texture, cymbalRadius: number): 
       .mul(float(SEAM_WIDTH).div(blur))
       .mul(0.7)
       .oneMinus();
-    const albedo = vec3(0.12, 0.08, 0.055).mul(tone).mul(seam);
+    const albedo = vec3(0.053, 0.055, 0.059).mul(tone).mul(seam);
 
     // Shadow of the cymbal from the key light, wide and soft as a softbox makes it, and the share
     // of the sky the disc hides from the floor right under it
@@ -125,7 +125,7 @@ export function createStudioFloor(envMap: THREE.Texture, cymbalRadius: number): 
         .oneMinus()
         .mul(clamp(float(thickness * 2.5).div(width), 0.0, 1.0));
       // Close to the floor it also hides the room from the varnish
-      near = near.mul(dark.mul(0.5).oneMinus());
+      near = near.mul(dark.mul(0.32).oneMinus());
       keyLight = keyLight.mul(dark.mul(0.9).oneMinus());
     }
     const shade = keyLight.mul(0.5).add(0.5).mul(covered.mul(1.5).oneMinus());
@@ -141,7 +141,8 @@ export function createStudioFloor(envMap: THREE.Texture, cymbalRadius: number): 
     const R = reflect(V.negate(), up);
     const meets = p.add(R.xz.mul(float(FLOOR_DEPTH).div(max(R.y, float(1e-3)))));
     const mirrored = smoothstep(radius.mul(0.9), radius.mul(1.1), length(meets)).mul(0.9).add(0.1);
-    const varnish = studio(R, float(0.3))
+    const varnish = studio(R, float(0.65))
+      .mul(0.32)
       .mul(envBrdf(vec3(0.04), float(0.45), noV))
       .mul(mirrored);
     return diffuse.add(varnish.mul(seam)).mul(contact.mul(0.7).add(0.3)).mul(near);

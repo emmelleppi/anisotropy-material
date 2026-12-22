@@ -36,13 +36,13 @@ import {
   vec4,
 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
-import { createStudio, envBrdf, FELT_RADIUS } from './studio';
+import { createStudio, envBrdf, FELT_RADIUS, studioIrradiance } from './studio';
 
 const TWO_PI = Math.PI * 2;
 /** Grooves along the width of `lathe.png` */
-const LATHE_GROOVES = 256;
-/** Side of one tile of `metal-detail.png` on the cymbal, in metres */
-const DETAIL_TILE = 0.31;
+const LATHE_GROOVES = 1024;
+/** Width of one of four contact patches in the Baku atlas, in metres. */
+const PRINT_WIDTH = 0.0384;
 /** RMS slope of the plate undulation at strength 1; the map stores slope / 3σ */
 const UNDULATION_SLOPE = 0.03 * 3;
 /** Hammer depth, in metres, at which the plate is as uneven as it gets */
@@ -55,8 +55,10 @@ export interface CymbalMaterialOptions {
   hammerTexel: number;
   /** `lathe.png`: one row of lathing, tiling along U (see `scripts/assets/bake_surface_maps.py`) */
   latheMap: THREE.Texture;
-  /** `metal-detail.png`: plate undulation slopes and grunge, tiling */
+  /** `metal-detail.png`: plate undulation slopes and grunge */
   detailMap: THREE.Texture;
+  printMap: THREE.Texture;
+  wearMap: THREE.Texture;
   /** `studio-env.png`: the prefiltered studio the metal reflects */
   envMap: THREE.Texture;
 }
@@ -64,7 +66,7 @@ export interface CymbalMaterialOptions {
 export interface CymbalMaterial {
   material: THREE.MeshBasicNodeMaterial;
   /** Updates uniforms only: no recompilation */
-  setSurface(surface: SurfaceParams): void;
+  setSurface(surface: SurfaceParams, seed: number): void;
   /** `radius` and `bellRadius` in metres, `hammerDepth` in metres at relative depth 1 */
   setDimensions(radius: number, bellRadius: number, hammerDepth: number): void;
   /**
@@ -115,7 +117,7 @@ const faceVector = (f: FaceSurface): [number, number, number, number] => [
 /**
  * Worked bronze, built from how a cymbal is made rather than from surface textures:
  * - hammer marks perturb the normal through the baked height map
- * - lathing is an analytic spiral groove in the radius: seen up close it tilts the normal, and once
+ * - lathing follows a baked row of grooves: seen up close it tilts the normal, and once
  *   it falls below a pixel its slope variance widens the radial GGX lobe instead, so it never aliases
  * - whatever the lathe did not reach (unlathed zones, bottoms of deep dimples) keeps the dark oxide scale
  * - the anisotropic lobe is integrated with several taps across the grooves into a studio rendered
@@ -135,6 +137,7 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
   const uBottomLathe = uniform(new THREE.Vector4(1, 0, 0.0004, 0));
   /** radius, bell radius, hammer depth */
   const uDimensions = uniform(new THREE.Vector3(0.23, 0.05, 0.0002));
+  const uWearRotation = uniform(new THREE.Vector2(1, 0));
 
   /** studio gain, hammer relief, tonal band strength, plate undulation */
   const uLook = uniform(new THREE.Vector4(1, 1, 1, 1));
@@ -163,7 +166,7 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
 
     // --- Hammer marks: height map → slope. A dimple on top is a bump underneath, hence geoN.y
     const mapUv = uv();
-    const depthHere = texture(hammerMap, mapUv).r.mul(uDimensions.z);
+    const depthHere = texture(hammerMap, mapUv).r.mul(uDimensions.z).toVar();
     const dU = texture(hammerMap, mapUv.add(vec2(texel, 0.0))).r.sub(
       texture(hammerMap, mapUv.sub(vec2(texel, 0.0))).r
     );
@@ -173,7 +176,38 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
     const slopeScale = uDimensions.z.mul(uLook.y).div(radius.mul(4.0 * texel));
     // Hammering never leaves the plate a perfect cone: between the marks it undulates over a few
     // centimetres. Barely a degree or two, but it is what breaks the edges of the radial streaks
-    const detail = texture(detailMap, p.xz.div(DETAIL_TILE)).toVar();
+    const detail = texture(detailMap, mapUv).toVar();
+    // Both faces share the large-scale deformation. Abrasion and handling are
+    // independent: turn the underside coordinates and never tile the disc.
+    const handled = vec2(
+      p.x.mul(uWearRotation.x).sub(p.z.mul(uWearRotation.y)),
+      p.x.mul(uWearRotation.y).add(p.z.mul(uWearRotation.x))
+    ).toVar();
+    const turned = handled.mul(vec2(0.5, -0.5)).div(radius).add(0.5);
+    const faceUv = mix(vec2(turned.y, turned.x.oneMinus()), turned, isTop);
+    const damage = texture(options.wearMap, faceUv).toVar();
+    const scratch = damage.r;
+    const inclusion = damage.g;
+    const wipe = damage.b;
+    const contact = (centre: Vec2Node, col: number, row: number): FloatNode => {
+      const local = handled.sub(centre).div(PRINT_WIDTH);
+      const patch = clamp(local, -0.49, 0.49)
+        .add(vec2(col + 0.5, row + 0.5))
+        .mul(0.5);
+      const border = max(abs(local.x), abs(local.y));
+      return texture(options.printMap, patch).r.mul(smoothstep(0.44, 0.49, border).oneMinus());
+    };
+    // Thumb and fingers grip opposite sides of the rim. Smudges near the bell
+    // come from tightening the wing nut. Keep them life-size for every diameter.
+    const grip = radius.sub(0.014);
+    const thumb = contact(vec2(0.68, 0.733).mul(grip), 0, 0);
+    const fingers = contact(vec2(-0.88, 0.475).mul(grip), 1, 0);
+    const smudge = contact(vec2(-0.69, 0.724).mul(uDimensions.y.max(0.04)), 0, 1);
+    const back = contact(vec2(0.656, 0.754).mul(grip), 1, 1);
+    const oil = mix(back, thumb.add(fingers).add(smudge.mul(0.78)), isTop)
+      .mul(wipe.oneMinus())
+      .mul(0.84)
+      .toVar();
     // The bell is a small stiff dome, spun true on the lathe: it stays smooth
     const offBell = smoothstep(uDimensions.y.mul(0.9), uDimensions.y.mul(1.4).add(1e-4), r);
     const uneven = saturate(uDimensions.z.div(FULL_HAMMER_DEPTH))
@@ -212,7 +246,12 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
 
     // Tonal grooves, read from a baked row of lathing: scalloped cuts whose pitch and depth
     // change from one turn to the next. Its mips average them out correctly at a distance
-    const cut = texture(latheMap, vec2(r.div(grooves.x.mul(LATHE_GROOVES)), 0.5)).toVar();
+    // A single irregular feed covers even the finest cut on a 24-inch ride.
+    const turns = r.div(grooves.x.mul(LATHE_GROOVES)).add(isTop.oneMinus().mul(0.093));
+    const cut = texture(latheMap, vec2(turns, 0.5)).toVar();
+    // Occasional wider passes interrupt the fine feed. The same filtered row at a
+    // different scale keeps their contribution stable at grazing angles.
+    const pass = texture(latheMap, vec2(turns.mul(0.39).add(0.21), 0.5)).g;
     const fineVisible = resolved(grooves.x);
     const fineSlope = cut.r.mul(2.0).sub(1.0).mul(grooves.y).mul(fineVisible);
     // Slope variance of the scallops that the pixel can no longer resolve
@@ -249,7 +288,27 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
       .mul(uLook.z)
       .toVar();
     // Deep grooves keep oxide and dirt in their valleys: thin dark rings
-    const grooveTone = mix(float(1.0), cut.g, saturate(grooves.y.mul(6.0)).mul(uLook.z));
+    const wear = valueNoise(handled.mul(387)).toVar();
+    const grooveTone = mix(
+      float(1.0),
+      cut.g.mul(0.85).add(pass.mul(0.63)).sub(0.25).max(0.12),
+      saturate(grooves.y.mul(6.0)).mul(uLook.z)
+    ).toVar();
+    // Scale survives in the deepest recesses as broken arcs, where the cutting edge
+    // skips part of a turn. A clean finish removes much of this residue.
+    const bite = depthHere.div(max(lathe.z, float(1e-5))).toVar();
+    const residue = smoothstep(
+      0.44,
+      0.55,
+      bite
+        .min(0.48)
+        .add(wear.sub(0.4).mul(0.14))
+        .add(grooveTone.oneMinus().mul(0.37))
+        .add(detail.b.sub(0.5).mul(0.09))
+    )
+      .mul(saturate(grooves.y.mul(5)))
+      .mul(smoothstep(0.45, 0.85, rn).mul(0.65).add(0.35))
+      .mul(lathed);
 
     // Occlusion the shape casts on itself: the bell wall over the bow next to it, the mounting
     // hole, and the hollow of the bell seen from below
@@ -259,10 +318,15 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
     const inside = smoothstep(bellR.mul(0.7), bellR.mul(1.05), r).oneMinus();
     // The felt of the mount sits on the hole and shades a ring of metal around itself
     const hole = exp2(max(r.sub(FELT_RADIUS), float(0.0)).div(0.006).negate());
+    // The top felt and nut screen the large silk on the left. Approximate their
+    // projected silhouette with a soft disc extending away from the contact.
+    const shadowUV = p.xz.sub(vec2(0.007, 0.009));
+    const feltShadow = smoothstep(0.01, 0.03, length(shadowUV)).oneMinus().mul(isTop);
     const occlusion = float(1.0)
-      .sub(beside.mul(step(bellR, r)).mul(isTop).mul(hasBell).mul(0.3))
+      .sub(beside.mul(onBell.oneMinus()).mul(isTop).mul(hasBell).mul(0.22))
       .sub(inside.mul(isTop.oneMinus()).mul(hasBell).mul(0.45))
-      .mul(hole.mul(0.5).oneMinus())
+      .mul(hole.mul(0.74).oneMinus())
+      .mul(feltShadow.mul(0.55).oneMinus())
       .toVar();
 
     // --- Shading frame in world space
@@ -287,20 +351,45 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
       .mul(0.6)
       .add(valueNoise(p.xz.mul(150.0)).mul(0.4))
       .toVar();
-    const tarnish = mix(float(1.0), mottle.mul(0.55).add(0.7), uRoughness.w);
+    const tarnish = mix(
+      vec3(1),
+      vec3(0.85, 0.67, 0.51),
+      smoothstep(0.38, 0.83, detail.b.mul(0.67).add(mottle.mul(0.33))).mul(
+        uRoughness.w.mul(0.55).add(0.43)
+      )
+    ).mul(mix(float(1.0), mottle.mul(0.55).add(0.7), uRoughness.w));
     // Uneven oxidation and handling marks: faint on a new cymbal, plain on an aged one
-    const grunge = detail.b.mul(uRoughness.w.mul(0.3).add(0.12));
+    const grunge = detail.b
+      .mul(uRoughness.w.mul(0.3).add(0.15))
+      .add(wear.mul(0.16))
+      .add(wipe.mul(0.48))
+      .min(0.85)
+      .toVar();
+    // Thin oxide films in the compressed metal follow the whole footprint of a
+    // blow, even where the next tool pass has cut away the scale at its centre.
+    const burnish = saturate(depthHere.div(0.00018)).sqrt().mul(0.43);
     const f0 = uF0
       .mul(tarnish)
       .mul(grunge.oneMinus())
       .mul(grooveTone)
-      .mul(mix(vec3(1.0), vec3(0.5, 0.45, 0.4), pit.mul(0.7)));
+      .mul(mix(vec3(1), vec3(0.52, 0.34, 0.24), burnish))
+      .mul(mix(vec3(1.0), vec3(0.5, 0.45, 0.4), pit.mul(0.7)))
+      .mul(mix(vec3(1.0), vec3(0.18, 0.11, 0.08), residue));
     const bandRough = bands.mul(1.4).add(1.0).add(grunge.mul(1.5)).add(pit.mul(1.5));
+    // Oil fills the fine cut across the grooves while diffusing its sharp
+    // reflection along them. Freshly exposed metal scatters at a scratch.
+    const scuff = oil.mul(0.32).add(wipe.mul(0.38)).add(scratch.mul(0.27));
     const alphaGroove = sqrt(
-      saturate(uRoughness.x.mul(uRoughness.x).mul(bandRough).mul(bandRough).add(aaKernel))
+      saturate(uRoughness.x.mul(bandRough).add(scuff).pow(2).add(aaKernel))
     ).toVar();
     const alphaRadial = sqrt(
-      saturate(uRoughness.y.mul(uRoughness.y).add(hiddenVariance.mul(2.0)).add(aaKernel))
+      saturate(
+        uRoughness.y
+          .mul(uRoughness.y)
+          .add(hiddenVariance.mul(2.0))
+          .mul(oil.mul(0.64).oneMinus())
+          .add(aaKernel)
+      )
     ).toVar();
     const panelBlur = alphaGroove.mul(1.1).add(0.015).toVar();
     let metalLight: Vec3Node = vec3(0.0);
@@ -325,19 +414,28 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
       vec3(0.07, 0.085, 0.1),
       scaleTone.mul(0.45)
     );
-    const alphaRaw = sqrt(saturate(uRoughness.z.mul(uRoughness.z).add(aaKernel)));
-    const scaleDiffuse = scaleAlbedo.mul(studio(N, float(1.2)));
-    const scaleSpecular = studio(reflect(V.negate(), N), alphaRaw.mul(1.1).add(0.015)).mul(
-      envBrdf(uF0.mul(0.045).add(0.02), sqrt(alphaRaw), noV)
+    const alphaRaw = sqrt(
+      saturate(uRoughness.z.mul(uRoughness.z).mul(detail.b.mul(0.9).add(0.42)).add(aaKernel))
     );
-    const scale = scaleDiffuse.add(scaleSpecular).mul(occlusion);
+    const scaleDiffuse = scaleAlbedo.mul(studioIrradiance(N)).mul(uLook.x).mul(wear.mul(0.7).add(0.7));
+    const scaleSpecular = studio(reflect(V.negate(), N), alphaRaw.mul(1.1).add(0.015)).mul(
+      envBrdf(uF0.mul(0.09).add(0.02), sqrt(alphaRaw), noV)
+    );
+    const scale = scaleDiffuse.add(scaleSpecular).mul(occlusion).mul(burnish.mul(0.56).oneMinus());
 
-    return mix(scale, metal, lathed);
+    const worked = mix(scale, metal, lathed);
+    const exposed = studioIrradiance(N).mul(uF0).mul(uLook.x).mul(occlusion);
+    return mix(worked, exposed, scratch.mul(0.71))
+      .mul(inclusion.mul(0.94).oneMinus())
+      .mul(mix(vec3(1), vec3(0.64, 0.54, 0.46), oil));
   })();
 
   return {
     material,
-    setSurface(surface) {
+    setSurface(surface, seed) {
+      // Reproducible handling for shared links; consecutive blanks differ by the golden angle.
+      const angle = (seed - 1) * Math.PI * (3 - Math.sqrt(5));
+      uWearRotation.value.set(Math.cos(angle), Math.sin(angle));
       uF0.value.set(...surface.f0);
       uRoughness.value.set(surface.alphaGroove, surface.alphaRadial, surface.alphaRaw, surface.patina);
       uTopGrooves.value.set(...faceVector(surface.top));

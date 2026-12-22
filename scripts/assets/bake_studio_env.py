@@ -82,22 +82,14 @@ def box(name, position, size, mat):
     return obj
 
 
-def bulb(name, position, radius, emission, strength):
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=radius, location=position, segments=24, ring_count=12)
-    obj = bpy.context.object
-    obj.name = name
-    obj.data.materials.append(material(name, emission=emission, strength=strength))
-    return obj
-
-
 def build_studio():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     floor_z = -CYMBAL_HEIGHT
     ceiling_z = floor_z + ROOM[2]
     mid_z = (floor_z + ceiling_z) / 2
 
-    wall = material("wall", color=(0.02, 0.019, 0.018))
-    wood = material("floor", color=(0.06, 0.04, 0.027))
+    wall = material("wall", color=(0.13, 0.13, 0.14))
+    wood = material("floor", color=(0.065, 0.065, 0.07))
     black = material("black", color=(0.012, 0.012, 0.012))
 
     box("floor", (0, 0, floor_z - 0.05), (ROOM[0] * 2, ROOM[1] * 2, 0.1), wood)
@@ -107,32 +99,27 @@ def build_studio():
     box("wall-back", (0, ROOM[1] + 0.05, mid_z), (ROOM[0] * 2, 0.1, ROOM[2]), wall)
     box("wall-front", (0, -ROOM[1] - 0.05, mid_z), (ROOM[0] * 2, 0.1, ROOM[2]), wall)
 
-    # Key: a long softbox above and behind, with a hotter strip down its middle
-    key = web(0.06, 0.8, -0.62).normalized() * 2.1
-    panel("key", key, 0.3, 2.2, (1.0, 0.93, 0.84), 0.7)
-    panel("key-core", key * 0.985, 0.1, 1.6, (1.0, 0.94, 0.86), 9.0)
+    # A large silk behind and left. A hot centre with two softer shoulders gives the
+    # bronze a continuous sweep of light, with enough angular contrast to read tooling.
+    key = web(-0.54, 0.86, -0.68).normalized() * 1.9
+    for i, (width, height, power) in enumerate(((2.15, 2.45, 0.52), (1.28, 2.1, 1.65), (0.55, 1.85, 4.2))):
+        panel(f"silk-{i}", key * (1 - 0.012 * i), width, height, (1, 0.985, 0.96), power)
 
-    # A tall narrow window high on the left wall: daylight
-    window = Vector((-ROOM[0] + 0.02, 0.3, 1.3))
-    panel("window", window, 0.34, 1.7, (0.8, 0.89, 1.0), 12.0, aim=(0, 0.3, 1.3))
-    box("mullion-v", window + Vector((0.04, 0, 0)), (0.03, 0.035, 1.7), black)
-    box("mullion-h", window + Vector((0.04, 0, 0.1)), (0.03, 0.34, 0.035), black)
-
-    # Tungsten: a bare pendant bulb at the back right, and a shaded lamp further round
-    bulb("pendant", web(0.8, 0.55, -0.5).normalized() * 2.4, 0.12, (1.0, 0.68, 0.38), 45.0)
-    shade = web(0.95, 0.12, 0.1).normalized() * 2.5
-    bpy.ops.mesh.primitive_cylinder_add(radius=0.17, depth=0.3, location=shade)
-    bpy.context.object.data.materials.append(material("shade", emission=(1.0, 0.62, 0.32), strength=3.2))
-
-    # A few small bulbs in the back left corner: each one draws its own thin streak
-    for i in range(3):
-        x = -2.35 + i * 0.38
-        bulb(f"string-{i}", (x, ROOM[1] - 0.15, 1.9 + 0.08 * math.sin(i * 1.7)), 0.05, (1.0, 0.78, 0.5), 150.0)
-
-    # Low warm strip at the front right, grazing the hammer marks
-    panel("kicker", web(0.75, 0.3, 0.7).normalized() * 2.2, 0.14, 1.1, (1.0, 0.88, 0.72), 4.0)
-    # Large dim bounce card in front, so the near side never falls to black
-    panel("fill", web(0.3, 0.6, 1).normalized() * 2.4, 2.0, 1.5, (1.0, 1.0, 1.0), 0.04)
+    # Vertical cards span the horizon: a cylinder reflects the lower half of the room
+    # when photographed from above. Leave black gaps to describe its curvature.
+    for name, x, z, width, power in (
+        ("left", -1.65, 0.65, 0.88, 2.6), ("left-edge", -1.8, -0.15, 0.18, 5.2),
+        ("right", 1.65, -0.55, 0.46, 3.9), ("right-fill", 1.6, 0.8, 1.0, 0.76),
+        ("front", -0.28, 1.72, 0.58, 1.35), ("rear", 0.62, -1.8, 0.86, 0.34),
+    ):
+        panel(name, web(x, 0.15, z), width, 2.4, (0.93, 0.96, 1), power, aim=(0, 0, 0.15))
+    panel("overhead", web(0.4, 2.18, 0.2), 2.8, 1.65, (1, 0.99, 0.97), 0.32)
+    # White boards laid outside the tripod. From above, the tubes mostly mirror
+    # the floor, especially near their base where they lose the vertical cards.
+    bounce = material("white-board", color=(0.88, 0.89, 0.9))
+    for x, y, w, h in ((-0.82, 0, 0.48, 2.4), (0.76, 0.2, 0.28, 2.0),
+                       (0, 1.08, 0.54, 0.98), (0.22, -0.98, 0.38, 0.78)):
+        box("bounce", (x, y, floor_z + 0.006), (w, h, 0.01), bounce)
 
     # Stands and a boom arm: dark shapes that break up the reflections like the gear in a real room
     for x, y in ((-1.3, 1.6), (1.7, 1.1), (-0.9, -2.2)):

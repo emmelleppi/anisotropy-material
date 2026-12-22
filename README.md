@@ -6,6 +6,8 @@ Configuratore 3D di piatti per batteria in **Vite + TypeScript (strict) + Three.
 
 Stato attuale: un piatto parametrico a dimensioni reali (tipo, diametro, peso, campana, profilo, rastremazione), orbitabile e descritto per intero dalla query string, ad esempio `/?type=china` o `/?type=ride&size=22&weight=heavy`. Lega, martellatura, tornitura e finitura sono procedurali: prova `/?finish=brilliant&hammer=rings`, `/?lathe=none` (grezzo) o `/?cover=bands&lathe=skim&hp=1`. `?view=hero|top|bell|edge|profile|under` sceglie l'inquadratura. Vincoli di stack e piano dei lavori in [`docs/PROJECT_SPEC.md`](docs/PROJECT_SPEC.md).
 
+Viste di dettaglio: [bordo e impronte](https://cymbals.emmelleppi.me/?view=edge), [campana](https://cymbals.emmelleppi.me/?view=bell), [asta completa](https://cymbals.emmelleppi.me/?view=stand). [Confronto visivo](docs/screenshots/look-handling.jpg).
+
 ## Quick Start
 
 ```bash
@@ -47,9 +49,10 @@ Apri `http://localhost:3000/?debug&stats` per attivare Tweakpane + OrbitControls
 - `src/scenes/cymbal/hammerBake.ts` — colpi di martello stampati in una mappa di profondità
 - `src/scenes/cymbal/mount.ts` — materiale dell'asta (cromo, metallo fuso, filettatura, nylon, feltro) e posizionamento dei suoi tre pezzi sul foro del piatto
 - `scripts/assets/build_stand.py` — modella l'asta in Blender e scrive `public/models/stand.glb` con occlusione per vertice, con `pnpm bake:stand`
-- `src/scenes/cymbal/floor.ts` — pavimento dello studio con ombra analitica del piatto
+- `src/scenes/cymbal/floor.ts` — pavimento dello studio con ombre analitiche di piatto e treppiede
 - `src/scenes/cymbal/studio.ts` — lettura dello studio cotto (`studio-env.png`) e BRDF d'ambiente, condivise da piatto e asta
-- `scripts/assets/bake_surface_maps.py` — cuoce `lathe.png` (riga di tornitura) e `metal-detail.png` (ondulazione e ossidazione) con `pnpm bake:maps`, via Blender headless
+- `scripts/assets/bake_surface_maps.py` — cuoce `lathe.png` (tornitura), `metal-detail.png` (ondulazione e ossidazione) e `wear.png` (graffi, inclusioni e aloni) con `pnpm bake:maps`, via Blender headless
+- `scripts/assets/bake-felt.js` e `bake-prints.js` — `pnpm bake:felt` e `pnpm bake:prints` rigenerano i dettagli di lana e impronte sintetiche. Richiedono Baku (`ba`, provato con 0.7.2) solo per la rigenerazione. Le mappe sono già incluse.
 - `scripts/assets/bake_studio_env.py` — modella lo studio fotografico, lo renderizza a 360° in Cycles e scrive `studio-env.png` prefiltrato, con `pnpm bake:env`
 - `src/configurator/` — modello dati del piatto, senza dipendenze GPU: spec, catalogo, forma fisica, colpi di martello, parametri di superficie, stato in URL
 - `src/scenes/sceneConfig.ts` — valori estetici approvati

@@ -39,7 +39,7 @@ CYMBAL_HEIGHT = 1.1
 # Feet of the tripod: `STAND_FEET` in src/scenes/cymbal/studio.ts (web z is minus Blender y)
 FOOT_RADIUS = 0.36
 FOOT_ANGLES = (-30, -150, -270)
-FELT_RADIUS = 0.019
+FELT_RADIUS = 0.017
 FELT_HEIGHT = 0.012
 AO_REACH = 0.04
 AO_RAYS = 48
@@ -214,44 +214,72 @@ def felt(name, z0):
     """A wool felt washer: soft shoulders, a slight barrel, a hole for the sleeve."""
     z1 = z0 + FELT_HEIGHT
     mid = (z0 + z1) / 2
-    return ring(
+    obj = ring(
         name,
         [
             (0.0052, z0, 0.0008),
-            (FELT_RADIUS - 0.0003, z0, 0.0022),
-            (FELT_RADIUS + 0.0003, mid, 0.004),
-            (FELT_RADIUS - 0.0003, z1, 0.0022),
+            (0.012, z0, 0),
+            (FELT_RADIUS - 0.0003, z0, 0.0012),
+            (FELT_RADIUS + 0.0001, mid, 0.004),
+            (FELT_RADIUS - 0.0002, z1, 0.001),
+            (0.012, z1, 0),
             (0.0052, z1, 0.0008),
         ],
         FELT,
-        segments=48,
+        segments=96,
     )
+    # A die-cut edge with small tufts and a slightly uneven compression under the washer.
+    for v in obj.data.vertices:
+        x, y, z = v.co
+        a = math.atan2(y, x)
+        edge = max(0, (math.hypot(x, y) - 0.012) / 0.005)
+        ripple = math.sin(7*a) + 0.6*math.cos(13*a) + 0.5*math.sin(37*a + z*1200)
+        v.co.xy *= 1 + edge * ripple * 0.006
+        v.co.z += edge * (0.00014 * ripple + 0.00038 * math.sin(3*a))
+    return obj
+
+
+def cast_ear(name, side):
+    """Pressed thumb pad with a rolled perimeter and a twist along its length."""
+    bm = bmesh.new()
+    # Distance along ear, bottom, top and half thickness in mm.
+    stations = [(3, 1, 9.6, 2.8), (6.2, 1, 9, 2.3), (9, 1.4, 10.1, 1.8),
+                (12, 2.7, 13.4, 1.6), (15, 5, 16, 1.55), (17, 7.5, 16.8, 1.6),
+                (18.2, 10.3, 16.3, 1.45), (18.9, 12.5, 15.1, 1), (19, 13.5, 14.2, 0.4)]
+    previous = None
+    for x, low, high, width in stations:
+        section = []
+        for i in range(24):
+            angle = i * math.pi / 12
+            c, s = math.cos(angle), math.sin(angle)
+            h = math.copysign(abs(s)**0.55, s)
+            z = (low + high + (high - low)*h) / 2
+            y = math.copysign(abs(c)**0.5, c) * width * (0.76 + 0.52*h*h)
+            y += (x - 3) * h * 0.085 + 0.009 * (x - 10)**2
+            section.append(bm.verts.new((side*x/1000, side*y/1000, z/1000)))
+        if previous is None:
+            bm.faces.new(section)
+        else:
+            for i in range(len(section)):
+                bm.faces.new((previous[i-1], previous[i], section[i], section[i-1]))
+        previous = section
+    bm.faces.new(previous)
+    obj = new_object(name, bm, CAST)
+    apply_modifier(obj, "SUBSURF", levels=1)
+    return obj
 
 
 def wing_nut(name):
     """A cast wing nut along +Z from the origin: a tapered hub and two ears that sweep up and out."""
     hub = solid(
         f"{name}-hub",
-        [(0, 0, 0), (0.0072, 0, 0.0008), (0.0068, 0.0035, 0.003), (0.0054, 0.0105, 0.0012), (0, 0.0105, 0)],
+        [(0, 0, 0), (0.0076, 0, 0.00045), (0.0076, 0.0011, 0.00035),
+         (0.0067, 0.0016, 0.0003), (0.0064, 0.004, 0.002), (0.0058, 0.0098, 0.001),
+         (0.0044, 0.0105, 0.0006), (0.0038, 0.010, 0.00015), (0, 0.010, 0)],
         CAST,
         segments=32,
     )
-    ear = [
-        (0.0030, 0.0012),
-        (0.0090, 0.0010),
-        (0.0138, 0.0030),
-        (0.0172, 0.0068),
-        (0.0186, 0.0112),
-        (0.0180, 0.0150),
-        (0.0160, 0.0170),
-        (0.0134, 0.0164),
-        (0.0108, 0.0132),
-        (0.0080, 0.0104),
-        (0.0030, 0.0098),
-    ]
-    right = plate(f"{name}-ear-r", ear, 0.0032, CAST)
-    left = plate(f"{name}-ear-l", [(-x, z) for x, z in reversed(ear)], 0.0032, CAST)
-    return [hub, right, left]
+    return [hub, cast_ear(f"{name}-ear-r", 1), cast_ear(f"{name}-ear-l", -1)]
 
 
 def placed(objects, matrix):
@@ -274,12 +302,14 @@ def collar(name, z, radius, height, bolt_angle):
         wing_nut(f"{name}-bolt"),
         Matrix.Translation((radius + 0.018, 0, z + height / 2)) @ Matrix.Rotation(math.radians(90), 4, "Y"),
     )
-    return placed([body, lug, stem, *bolt], Matrix.Rotation(math.radians(bolt_angle), 4, "Z"))
+    lip = rod(f"{name}-lip", radius + 0.001, z + height - 0.006, z + height - 0.003, CHROME)
+    bush = rod(f"{name}-bush", radius * 0.76, z + height - 0.001, z + height + 0.003, NYLON)
+    return placed([body, lip, bush, lug, stem, *bolt], Matrix.Rotation(math.radians(bolt_angle), 4, "Z"))
 
 
 def build_top():
     washer = ring("top-washer", [(0.0045, 0.012, 0), (0.0095, 0.012, 0.0005), (0.0095, 0.0134, 0.0005), (0.0045, 0.0134, 0)], CHROME)
-    nut = placed(wing_nut("wing-nut"), Matrix.Translation((0, 0, 0.0134)) @ Matrix.Rotation(math.radians(25), 4, "Z"))
+    nut = placed(wing_nut("wing-nut"), Matrix.Translation((0, 0, 0.0134)) @ Matrix.Rotation(math.radians(-18), 4, "Z"))
     return join("top", [felt("top-felt", 0.0), washer, *nut])
 
 
@@ -306,7 +336,18 @@ def build_seat():
     # Nylon sleeve through the hole, so bronze never touches steel
     parts.append(ring("sleeve", [(0.0040, z, 0), (0.0058, z, 0.0004), (0.0058, 0.0105, 0.0006), (0.0040, 0.0105, 0)], NYLON, 32))
     # Threaded rod up through everything, ending in a chamfered tip above the wing nut
-    parts.append(solid("thread", [(0, -0.030, 0), (0.004, -0.030, 0), (0.004, 0.0345, 0.0012), (0, 0.0358, 0)], THREAD, 24))
+    # M8 x 1.25 helical crest, with a runout just below the chamfer.
+    shaft = [(0, -0.030), (0.004, -0.030), (0.004, 0.019)]
+    shaft.extend((0.004, 0.02 + i * 0.00125 / 10) for i in range(97))
+    shaft.extend([(0.0035, 0.0324), (0.0031, 0.0325), (0, 0.0325)])
+    screw = lathe("thread", shaft, THREAD, 40)
+    for v in screw.data.vertices:
+        x, y, height = v.co
+        if 0.0195 < height < 0.032:
+            phase = (height / 0.00125 - math.atan2(y, x) / math.tau) % 1
+            cut = min(1, max(0, (0.43 - abs(phase - 0.5)) * 2.9))
+            v.co.xy *= 1 - 0.16 * cut
+    parts.append(screw)
     # Seat nut under the cup, then the plain rod down into the tilter
     parts.append(solid("seat-nut", [(0, z - 0.0042, 0), (0.0078, z - 0.0042, 0.001), (0.0078, z - 0.0125, 0.001), (0, z - 0.0125, 0)], CAST, 6))
     parts.append(rod("rod", 0.0044, -0.086, -0.024, CHROME))
@@ -340,7 +381,16 @@ def build_seat():
     )
     # Upper tube: telescopes into the base, so it is long enough for any bell height
     parts.append(rod("upper-tube", 0.008, -0.46, drum_z - 0.048, CHROME, 0.0008, 28))
-    return join("seat", parts)
+    return join("seat", placed(parts, Matrix.Rotation(math.radians(-32), 4, "Z")))
+
+
+def strap(name, start, end, side, width, thickness):
+    """Stamped flat stock, with rolled edges running the length of the brace."""
+    axis = (end - start).normalized()
+    obj = block(name, (thickness, width, (end - start).length + width * 0.6), (0, 0, 0), CHROME, 0.00075)
+    normal = axis.cross(side).normalized()
+    obj.matrix_world = Matrix.Translation((start + end) / 2) @ Matrix((normal.cross(axis), normal, axis)).transposed().to_4x4()
+    return obj
 
 
 def build_base():
@@ -352,36 +402,51 @@ def build_base():
     parts.extend(collar("lock-top", 0.795, 0.0148, 0.03, 200))
     parts.extend(collar("lock-middle", 0.54, 0.0178, 0.034, 110))
     # Hub the legs hinge on, and the sliding collar that carries the braces
-    parts.append(ring("hub", [(0.0125, 0.455, 0), (0.021, 0.455, 0.003), (0.021, 0.492, 0.003), (0.0125, 0.492, 0)], CAST))
+    parts.append(ring("hub", [(0.0125, 0.335, 0), (0.021, 0.335, 0.003), (0.021, 0.372, 0.003), (0.0125, 0.372, 0)], CAST))
     parts.append(ring("slider", [(0.0125, 0.125, 0), (0.019, 0.125, 0.003), (0.019, 0.155, 0.003), (0.0125, 0.155, 0)], CAST))
 
     for degrees in FOOT_ANGLES:
         angle = math.radians(degrees)
         out = Vector((math.cos(angle), math.sin(angle), 0))
         side = Vector((-out.y, out.x, 0))
-        hinge = out * 0.024 + Vector((0, 0, 0.474))
+        hinge = out * 0.020 + Vector((0, 0, 0.354))
         foot = out * FOOT_RADIUS + Vector((0, 0, 0.016))
         knee = hinge.lerp(foot, 0.56)
         pivot = out * 0.022 + Vector((0, 0, 0.14))
-        # Double-braced: two flat-sided legs a finger apart, tied by the hinge pins
-        for offset in (-0.009, 0.009):
-            parts.append(strut("leg", hinge + side * offset, foot + side * offset, 0.0058, CHROME))
-            parts.append(strut("brace", pivot + side * offset, knee + side * offset, 0.0042, CHROME))
+        # Flared legs close around a single flat spreader and pinch into a rubber boot.
+        for sign in (-1, 1):
+            offset = side * sign
+            start = hinge + offset * 0.008
+            shoulder = hinge.lerp(foot, 0.13) + offset * 0.019
+            ankle = hinge.lerp(foot, 0.80) + offset * 0.019
+            parts.append(strap("shoulder", start, shoulder, side, 0.015, 0.003))
+            parts.append(strap("leg", shoulder, ankle, side, 0.015, 0.003))
+            parts.append(strap("ankle", ankle, foot + offset * 0.004, side, 0.015, 0.003))
+        parts.append(strap("brace", pivot, knee, side, 0.013, 0.003))
         for pin, at in (("hinge-pin", hinge), ("knee-pin", knee), ("pivot-pin", pivot)):
-            parts.append(strut(pin, at - side * 0.0135, at + side * 0.0135, 0.003, CAST))
+            reach = 0.021 if at == knee else 0.011
+            parts.append(strut(pin, at - side * reach, at + side * reach, 0.003, CAST))
+            for sign in (-1, 1):
+                p = at + side * sign * reach
+                parts.append(strut("rivet", p - side * 0.0016, p + side * 0.0016, 0.005, CHROME, 20))
         # Rubber foot: a wedge with a flat sole, pushed over the ends of both legs
         along = (foot - hinge).normalized()
         sole = solid(
             "foot",
-            [(0, -0.012, 0), (0.017, -0.012, 0.005), (0.019, 0.012, 0.006), (0.0155, 0.05, 0.004), (0, 0.05, 0)],
+            [(0, -0.012, 0), (0.019, -0.012, 0.004), (0.021, 0.006, 0.003),
+             *[(0.021 - i * 0.001 - inset, 0.009 + i * 0.009 + dz, 0.0006)
+               for i in range(4) for dz, inset in ((0, 0), (0.001, 0.002), (0.003, 0.002), (0.004, 0))],
+             (0.017, 0.05, 0.002), (0, 0.05, 0)],
             NYLON,
             segments=32,
         )
         sole.scale = (1.0, 0.72, 1.0)
         bpy.context.view_layer.update()
         bake_transform(sole)
-        matrix = Matrix.Translation(foot + along * 0.006 + Vector((0, 0, 0.002)))
-        matrix @= Matrix((side, (-along).cross(side) * -1, -along)).transposed().to_4x4()
+        # Rest the lowest point of the inclined boot on the studio floor.
+        height = -min(((-along).cross(side) * v.co.y - along * v.co.z).z for v in sole.data.vertices)
+        matrix = Matrix.Translation(out * FOOT_RADIUS + Vector((0, 0, height)))
+        matrix @= Matrix((side, (-along).cross(side), -along)).transposed().to_4x4()
         sole.matrix_world = matrix
         parts.append(sole)
     return join("base", parts)

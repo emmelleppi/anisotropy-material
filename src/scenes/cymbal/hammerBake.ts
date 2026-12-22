@@ -56,8 +56,17 @@ export class HammerBake {
       return vec3(a.xy.add(turned), 0.0);
     })();
     this.material.colorNode = Fn(() => {
-      // Dimple with a flat rim: (1 - d²)² meets the untouched surface without a crease
-      const d = length(uv().mul(2.0).sub(1.0)).min(1.0);
+      // Hand strikes land obliquely: move the deepest point and flatten one shoulder.
+      // A circular machine die (aspect 1) retains its symmetric profile.
+      const q = uv().mul(2.0).sub(1.0);
+      const falloff = length(q).min(1).pow(2).oneMinus();
+      const lean = b.x
+        .sub(1)
+        .mul(sin(b.y.mul(7)))
+        .mul(0.61)
+        .mul(falloff);
+      const warped = vec2(q.x.add(lean), q.y.mul(lean.mul(q.x).add(1)));
+      const d = length(warped).min(1.0);
       const bowl = float(1.0).sub(d.mul(d));
       return vec3(a.w.mul(bowl).mul(bowl));
     })();

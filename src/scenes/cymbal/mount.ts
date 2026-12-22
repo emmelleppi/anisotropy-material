@@ -7,7 +7,6 @@ import {
   dot,
   Fn,
   float,
-  fract,
   fwidth,
   length,
   max,
@@ -17,23 +16,19 @@ import {
   normalWorld,
   positionWorld,
   reflect,
-  sin,
-  smoothstep,
   step,
+  texture,
   uniform,
-  vec2,
   vec3,
 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import { createStudio, envBrdf, FELT_RADIUS, FLOOR_DEPTH, studioIrradiance } from './studio';
 
-/** Values of the `_PART` vertex attribute of `stand.glb`, see `scripts/assets/build_stand.py` */
+/** Part IDs packed into COLOR_0 in `scripts/assets/build_stand.py`. */
 const FELT = 1;
 const NYLON = 2;
 const THREAD = 3;
 const CAST = 4;
-/** Pitch of an M8 thread, in metres */
-const THREAD_PITCH = 0.00125;
 
 export interface CymbalMount {
   group: THREE.Group;
@@ -53,13 +48,11 @@ export function createCymbalMount(
   envMap: THREE.Texture,
   stand: THREE.Object3D,
   shape: CymbalShape,
-  /** Multiplier on the light the matt parts gather: `SCENE_CONFIG.studio.hardwareFill` */
-  fill: number
+  fibreMap: THREE.Texture,
+  wearMap: THREE.Texture
 ): CymbalMount {
   /** y of the underside of the cymbal at the mount, radius of the cymbal, studio gain */
   const uPlate = uniform(new THREE.Vector3(0, shape.radius, 1));
-  /** studio gain times the fill on the matt parts */
-  const uLight = uniform(new THREE.Vector2(fill, fill));
   const studioRadiance = createStudio(envMap);
   const studio = (dir: Vec3Node, blur: FloatNode): Vec3Node => studioRadiance(dir, blur).mul(uPlate.z);
 
@@ -76,15 +69,7 @@ export function createCymbalMount(
     const occlusion = clamp(data.y, 0.0, 1.0).toVar();
 
     const V = normalize(cameraPosition.sub(positionWorld)).toVar();
-    const smoothN = normalize(normalWorld).toVar();
-    // Thread: a helix too fine to model, drawn as ridges while the pixel can still tell them apart
-    const turn = positionWorld.y.div(THREAD_PITCH);
-    const resolved = smoothstep(0.15, 0.45, fwidth(turn)).oneMinus();
-    const ridge = sin(turn.mul(Math.PI * 2))
-      .mul(0.75)
-      .mul(resolved)
-      .mul(isThread);
-    const N = normalize(smoothN.add(vec3(0.0, 1.0, 0.0).mul(ridge))).toVar();
+    const N = normalize(normalWorld).toVar();
     const R = reflect(V.negate(), N).toVar();
     const noV = clamp(dot(N, V), 0.001, 1.0).toVar();
 
@@ -105,37 +90,48 @@ export function createCymbalMount(
     // Rays that meet the cymbal, from below or from above, carry on mirrored and tinted bronze
     const bounced = max(hidden, below.oneMinus().mul(step(R.y, 0.0)));
     const seen = mix(R, vec3(R.x, R.y.negate(), R.z), bounced);
+    // The panorama was taken at cymbal height. Project rays back onto a studio
+    // cylinder at the mean radius of the vertical cards before sampling it.
+    const parallax = positionWorld.mul(length(seen.xz)).div(1.75);
+    const studioRay = normalize(seen.add(parallax)).toVar();
     const tint = mix(vec3(1.0), vec3(0.8, 0.64, 0.4), bounced).mul(occlusion.mul(0.75).add(0.25));
-    const sky = studioIrradiance(N).mul(uLight.x).mul(skylight);
+    const sky = studioIrradiance(N).mul(uPlate.z).mul(skylight);
 
     // Polished chrome, the duller thread, and die-cast parts with a satin skin. A thin tube turns
     // its whole normal within a few pixels: widen the reflection by as much, or its highlight
     // breaks into a dotted line
-    const curve = min(length(fwidth(smoothN)), float(1.0));
-    const polish = mix(mix(float(0.1), float(0.45), isCast), float(0.22), isThread);
+    const curve = min(length(fwidth(N)), float(1.0));
+    // Fine handling scratches on the cast ears soften the otherwise continuous
+    // reflections. Use a much smaller part of the swatch on the nut than on the disc.
+    const local = positionWorld.sub(vec3(0, uPlate.x, 0));
+    const pad = local.xy.add(local.z.mul(0.41)).div(0.076).add(0.5);
+    const marks = texture(wearMap, pad).rgb.mul(isCast).mul(below.oneMinus());
+    const polish = mix(mix(float(0.065), float(0.135), isCast), float(0.21), isThread)
+      .add(marks.r.mul(0.27))
+      .add(marks.b.mul(0.32))
+      .toVar();
     const f0 = mix(vec3(0.56, 0.56, 0.57), vec3(0.6, 0.6, 0.62), max(isCast, isThread));
-    const metal = studio(seen, curve.mul(0.7).add(polish))
+    const metal = studio(studioRay, curve.mul(0.34).add(polish))
       .mul(tint)
+      .mul(marks.g.mul(0.62).oneMinus())
       .mul(envBrdf(f0, polish.mul(1.6), noV))
-      // The rough skin of a casting also scatters some of the fill
-      .add(sky.mul(isCast).mul(0.1));
+      .add(sky.mul(isCast).mul(0.045));
 
     // Wool felt: matt, mottled by its fibres, and paler at the rim where they stand up into the light
-    const cell = positionWorld.mul(900.0);
-    const grain = fract(sin(dot(cell.xz.add(cell.y.mul(1.7)), vec2(127.1, 311.7))).mul(43758.5453));
-    const clump = sin(positionWorld.x.mul(520.0)).mul(
-      sin(positionWorld.z.mul(470.0).add(positionWorld.y.mul(610.0)))
-    );
-    const fuzz = noV.oneMinus().pow(3.0).mul(0.6);
-    const felt = vec3(0.66, 0.64, 0.6)
-      .mul(grain.mul(0.16).add(clump.mul(0.05)).add(0.84))
-      .mul(fuzz.add(1.0))
-      .mul(sky);
+    // The wool follows the two washers as the bell height changes. Triplanar sampling
+    // keeps fibres the same size across the face and the die-cut edge.
+    const cell = local.div(0.04);
+    const grain = dot(
+      vec3(texture(fibreMap, cell.zy).r, texture(fibreMap, cell.xz).r, texture(fibreMap, cell.xy).r),
+      N.mul(N)
+    ).toVar();
+    const fuzz = noV.oneMinus().pow(3.0).mul(0.16);
+    const felt = vec3(0.105, 0.096, 0.087).add(fuzz).mul(grain.mul(1.65).add(0.22)).mul(sky);
 
     const nylon = vec3(0.025)
       .mul(sky)
       .add(
-        studio(seen, float(0.25))
+        studio(studioRay, float(0.25))
           .mul(tint)
           .mul(envBrdf(vec3(0.04), float(0.5), noV))
       );
@@ -183,7 +179,6 @@ export function createCymbalMount(
     setShape,
     setGain(studioGain) {
       uPlate.value.z = studioGain;
-      uLight.value.x = studioGain * fill;
     },
     dispose() {
       group.clear();

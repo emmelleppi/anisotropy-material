@@ -8,9 +8,9 @@ import type { PostProfileConfig } from '@core/Types';
 export const SCENE_CONFIG = {
   /** Dim pool of light on the wall behind the cymbal */
   backdrop: {
-    centre: 0x16130f,
-    edge: 0x020202,
-    radius: 0.85,
+    centre: 0x393c41,
+    edge: 0x101115,
+    radius: 0.96,
   },
   /** Metres: the cymbal is modelled at real size */
   camera: {
@@ -20,13 +20,13 @@ export const SCENE_CONFIG = {
      * `position` is relative to `target`.
      */
     views: {
-      hero: { position: [0, 1.75, 2.5], target: [0, 0.04, 0] },
+      hero: { position: [0.35, 1.58, 2.28], target: [0, -0.07, 0] },
       top: { position: [0, 3.3, 0.01], target: [0, 0, 0] },
-      bell: { position: [0.25, 0.55, 0.75], target: [0, 0.1, 0] },
-      edge: { position: [0.35, 0.3, 0.75], target: [0.55, 0, 0.35] },
+      bell: { position: [0.12, 0.41, 0.63], target: [0, 0.15, 0] },
+      edge: { position: [0.3, 0.26, 0.51], target: [0.59, 0, 0.52] },
       profile: { position: [0, 0.12, 3], target: [0, 0.06, 0] },
       under: { position: [0, -1.6, 2.4], target: [0, 0.04, 0] },
-      stand: { position: [0, 2.2, 8.2], target: [0, -1.8, 0] },
+      stand: { position: [-4.6, 3.36, 7.72], target: [0, -2.52, 0] },
     },
     near: 0.01,
     far: 20,
@@ -40,13 +40,7 @@ export const SCENE_CONFIG = {
    */
   studio: {
     /** Overall multiplier on the light of the studio */
-    gain: 1.3,
-    /**
-     * Extra light on the matt parts of the stand, as from a bounce card held near the hardware.
-     * 1 is what the baked room really gives: exposed for the highlights of the bronze, that leaves
-     * a white felt charcoal grey
-     */
-    hardwareFill: 4,
+    gain: 0.89,
   },
   cymbal: {
     desktopDetail: { radialSamples: 160, angularSegments: 256 },
@@ -55,11 +49,11 @@ export const SCENE_CONFIG = {
     desktopHammerMap: 2048,
     mobileHammerMap: 1024,
     /** Exaggeration of hammer-mark slopes; 1 is physical */
-    hammerRelief: 1,
+    hammerRelief: 1.24,
     /** Contrast between neighbouring rings of the lathing; 0 is perfectly even */
     tonalBands: 1,
     /** How uneven hammering leaves the plate between the marks; 0 is a perfect cone */
-    undulation: 1,
+    undulation: 0.83,
   },
   strike: {
     /** Strength of a click, 0..1 */
@@ -73,7 +67,7 @@ export const SCENE_CONFIG = {
     swayDecay: 1.3,
   },
   postProfile: {
-    bloomStrength: 0.3,
+    bloomStrength: 0.11,
     bloomThreshold: 1.0,
     vignetteStrength: 0.35,
     tintStrength: 0,

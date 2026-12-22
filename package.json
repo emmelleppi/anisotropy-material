@@ -28,6 +28,8 @@
     "bake": "node scripts/forge-bake.mjs",
     "bake:presets": "node scripts/forge-bake.mjs --list-presets",
     "bake:maps": "/Applications/Blender.app/Contents/MacOS/Blender -b --python scripts/assets/bake_surface_maps.py",
+    "bake:felt": "PATH=\"$PATH:$HOME/.local/bin\" ba --session cymbal-look script - < scripts/assets/bake-felt.js",
+    "bake:prints": "PATH=\"$PATH:$HOME/.local/bin\" ba --session cymbal-look script - < scripts/assets/bake-prints.js",
     "bake:stand": "/Applications/Blender.app/Contents/MacOS/Blender -b --python scripts/assets/build_stand.py",
     "bake:env": "/Applications/Blender.app/Contents/MacOS/Blender -b --python scripts/assets/bake_studio_env.py"
   },

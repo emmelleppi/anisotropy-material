@@ -34,8 +34,8 @@ import { type CymbalMaterial, createCymbalMaterial } from './cymbal/material';
 import { type CymbalMount, createCymbalMount } from './cymbal/mount';
 import { SCENE_CONFIG } from './sceneConfig';
 
-/** Maps baked by `scripts/assets/bake_surface_maps.py`, in `public/textures/` */
-const SURFACE_MAPS = ['lathe', 'metal-detail'] as const;
+/** Data maps from `pnpm bake:maps`, `pnpm bake:felt` and `pnpm bake:prints`. */
+const SURFACE_MAPS = ['lathe', 'metal-detail', 'felt', 'prints', 'wear'] as const;
 /** Studio rendered and prefiltered by `scripts/assets/bake_studio_env.py` */
 const ENV_MAP = 'studio-env';
 /** Stand modelled by `scripts/assets/build_stand.py`, in `public/models/` */
@@ -52,7 +52,7 @@ const listOptions = (labels: Record<string, string | { label: string }>): Record
  * - shape fields rebuild the solid of revolution
  * - hammering fields re-stamp the height map
  * - every other field only moves uniforms of the custom `NodeMaterial`
- * No Three.js PBR materials, lights or surface textures are involved.
+ * The materials share a prefiltered studio without runtime lights.
  *
  * Clicking the cymbal strikes it: the zone hit (bell, bow or edge) picks the sound, synthesised
  * from the same spec, and the cymbal sways on its mount.
@@ -85,6 +85,7 @@ export class CymbalScene implements SceneController {
   private readonly surfaceMaps: THREE.Texture[] = [];
   private frameShiftX = 0;
   private frameShiftY = 0;
+  private currentView = 'hero';
   private swayAngle = 0;
   private swayTime = Number.POSITIVE_INFINITY;
 
@@ -133,12 +134,11 @@ export class CymbalScene implements SceneController {
     return map;
   }
 
-  /** A tiling, mip-mapped data texture from a baked map. */
+  /** A mip-mapped data texture from an offline bake. */
   private createSurfaceMap(id: (typeof SURFACE_MAPS)[number]): THREE.Texture {
     const map = new THREE.Texture(this.engine.assets.get<ImageBitmap>(id));
     map.colorSpace = THREE.NoColorSpace;
-    map.wrapS = THREE.RepeatWrapping;
-    map.wrapT = THREE.RepeatWrapping;
+    map.wrapS = map.wrapT = id === 'felt' ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
     map.minFilter = THREE.LinearMipmapLinearFilter;
     map.magFilter = THREE.LinearFilter;
     map.generateMipmaps = true;
@@ -161,11 +161,14 @@ export class CymbalScene implements SceneController {
       this.backend.renderer.getMaxAnisotropy()
     );
     const envMap = this.createEnvMap();
+    const wearMap = this.createSurfaceMap('wear');
     this.surface = createCymbalMaterial({
       hammerMap: this.hammerBake.target.texture,
       hammerTexel: this.hammerBake.texel,
       latheMap: this.createSurfaceMap('lathe'),
       detailMap: this.createSurfaceMap('metal-detail'),
+      printMap: this.createSurfaceMap('prints'),
+      wearMap,
       envMap,
     });
     this.standAsset = this.engine.assets.get<LoadedGltfAsset>(STAND_MODEL);
@@ -173,7 +176,8 @@ export class CymbalScene implements SceneController {
       envMap,
       this.standAsset.scene,
       this.shape,
-      SCENE_CONFIG.studio.hardwareFill
+      this.createSurfaceMap('felt'),
+      wearMap
     );
     this.mount.setGain(SCENE_CONFIG.studio.gain);
     this.backend.scene.add(this.mount.group);
@@ -216,7 +220,7 @@ export class CymbalScene implements SceneController {
   }
 
   private applySurface(): void {
-    this.surface?.setSurface(deriveSurface(this.store.spec));
+    this.surface?.setSurface(deriveSurface(this.store.spec), this.store.spec.hammerSeed);
     this.surface?.setDimensions(this.shape.radius, this.shape.bellRadius, this.blows.maxDepth);
   }
 
@@ -229,7 +233,17 @@ export class CymbalScene implements SceneController {
   private handleChange(spec: CymbalSpec, previous: CymbalSpec): void {
     const shapeChanged = fieldsDiffer(spec, previous, SHAPE_FIELDS);
     if (shapeChanged) {
+      const previousRadius = this.shape.radius;
       this.shape = deriveShape(spec);
+      if (this.currentView !== 'stand' && this.shape.radius !== previousRadius) {
+        // Keep the user's orbit and relative zoom when changing diameter.
+        const ratio = this.shape.radius / previousRadius;
+        const rig = this.backend.cameraRig;
+        const orbit = rig.enableOrbitControls(this.engine.canvas);
+        rig.camera.position.multiplyScalar(ratio);
+        orbit.target.multiplyScalar(ratio);
+        orbit.update();
+      }
       if (this.mesh) {
         this.mesh.geometry.dispose();
         this.mesh.geometry = this.buildGeometry();
@@ -319,6 +333,26 @@ export class CymbalScene implements SceneController {
   private applyFrameShift(): void {
     const { cssWidth, cssHeight } = this.engine.viewport;
     const camera = this.backend.cameraRig.camera;
+    // Fit the initial framing into the area free of controls. Use the actual lens
+    // angle because the rig limits vertical FOV on very tall screens. Orbit zoom
+    // still changes the camera distance independently of this projection scale.
+    const availableWidth = cssWidth - Math.abs(this.frameShiftX) * 2;
+    const availableHeight = cssHeight - Math.abs(this.frameShiftY) * 2;
+    const lens = Math.tan((camera.fov * Math.PI) / 360);
+    const referenceHeight = (cssHeight * Math.tan((SCENE_CONFIG.camera.fov * Math.PI) / 360)) / lens;
+    if (this.currentView === 'stand') {
+      camera.zoom = Math.min(cssHeight, availableHeight, availableWidth * 1.65) / referenceHeight;
+    } else if (this.currentView === 'bell' || this.currentView === 'edge') {
+      camera.zoom = Math.min(1, availableHeight / referenceHeight);
+    } else {
+      const width = this.currentView === 'hero' ? 1.05 : 0.96;
+      const height = this.currentView === 'top' ? 0.84 : 0.76;
+      camera.zoom = Math.min(
+        1,
+        (availableWidth * 0.89) / (referenceHeight * width),
+        (availableHeight * 0.92) / (referenceHeight * height)
+      );
+    }
     if (this.frameShiftX === 0 && this.frameShiftY === 0) camera.clearViewOffset();
     else
       camera.setViewOffset(
@@ -344,7 +378,8 @@ export class CymbalScene implements SceneController {
     if (!(name in views)) return;
     const view = views[name as keyof typeof views];
     const rig = this.backend.cameraRig;
-    const scale = this.shape.radius;
+    // The tripod has a fixed height, even under a small splash.
+    const scale = name === 'stand' ? 0.2286 : this.shape.radius;
     rig.target.set(view.target[0], view.target[1], view.target[2]).multiplyScalar(scale);
     rig.basePosition
       .set(view.position[0], view.position[1], view.position[2])
@@ -355,7 +390,8 @@ export class CymbalScene implements SceneController {
     const orbit = rig.enableOrbitControls(this.engine.canvas);
     orbit.target.copy(rig.target);
     orbit.update();
-    this.backend.resetTemporalHistory();
+    this.currentView = name;
+    this.applyFrameShift();
   }
 
   private setupDebugGui(): void {
