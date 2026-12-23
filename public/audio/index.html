@@ -21,6 +21,10 @@
       section button[aria-pressed=true]::before { content: "■" }
       button:hover { border-color: #e6bd84 }
       #reveal { background: #e6bd84; color: #171716 }
+      #surface { border-top: 1px solid #494a42; margin-top: 36px; padding-top: 24px }
+      h2 { font-size: 1.3rem; margin: 0 }
+      audio { width: 100%; color-scheme: dark }
+      #surface b { color: #e6bd84; font-variant-numeric: tabular-nums }
       a { color: #e6bd84 }
     </style>
   </head>
@@ -36,6 +40,13 @@
       </section>
       <button id="reveal">Rivela i due suoni</button>
       <p id="result" aria-live="polite"></p>
+      <div id="surface">
+        <h2>Tornitura e finitura</h2>
+        <p>Quattro colpi del configuratore sullo stesso punto del bordo, al 90% della forza. Ascolta soprattutto la coda di ciascun colpo.</p>
+        <audio controls preload="none" src="surface.wav" aria-label="Confronto fra quattro lavorazioni"></audio>
+        <p>Tornitura inferiore<br><b>0:00</b> Fine · <b>0:04</b> Wide</p>
+        <p>Finitura, con tornitura tradizionale su entrambi i lati<br><b>0:08</b> Traditional · <b>0:12</b> Brilliant</p>
+      </div>
       <footer><a href="/?view=top">Prova il piatto</a><a href="credits.txt">Fonti audio</a></footer>
     </main>
     <script>
@@ -43,6 +54,7 @@
       const reveal = document.querySelector('#reveal');
       const result = document.querySelector('#result');
       const player = new Audio();
+      const surface = document.querySelector('#surface audio');
       let active;
       let studio;
       function stop() {
@@ -57,11 +69,13 @@
         reveal.textContent = 'Rivela i due suoni';
       }
       player.onended = stop;
+      surface.onplay = stop;
       buttons.forEach((button, index) => {
         button.onclick = async () => {
           const playing = active === button;
           stop();
           if (playing) return;
+          surface.pause();
           active = button;
           button.setAttribute('aria-pressed','true');
           player.src = index === studio ? 'recording.wav' : 'hybrid.wav';

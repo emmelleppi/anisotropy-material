@@ -5,6 +5,9 @@ Creative Commons Attribution 4.0 International: https://creativecommons.org/lice
 Adapted for the three crash layers in residuals.bin and mixed with synthesised modes.
 Listening test: recording.wav is B20 take 11; hybrid.wav uses take 3 in the model.
 Both are four-second mono excerpts resampled to 24 kHz, faded and RMS-matched.
+surface.wav uses the same hybrid model and B20 take 3. Four strikes with identical
+contact and velocity: fine and wide underside cuts, then traditional and brilliant
+finishes with traditional cuts on both faces. Each strike fades before the next.
 
 Big Rusty Drums 1.100 — Karoryfer Samples, rendered as one-shots by Intuzu LLC for Audizer.
 https://audizer.com/free-drum-kits/big-rusty/

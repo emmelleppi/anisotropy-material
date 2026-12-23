@@ -295,7 +295,15 @@ export class CymbalScene implements SceneController {
     const { strike } = SCENE_CONFIG;
     const zone: StrikeZone =
       r < this.shape.bellRadius ? 'bell' : r > this.shape.radius * strike.edgeStart ? 'edge' : 'bow';
-    this.voice?.strike(zone, this.strikeVelocity, r / this.shape.radius, Math.atan2(_local.z, _local.x));
+    // The face normal is in mesh space, even when the cymbal is tilted.
+    const underside = (hit.face?.normal.y ?? 1) < 0;
+    this.voice?.strike(
+      zone,
+      this.strikeVelocity,
+      r / this.shape.radius,
+      Math.atan2(_local.z, _local.x),
+      underside
+    );
 
     // The struck point dips: tilt around the horizontal axis perpendicular to it
     if (r > 1e-4) {

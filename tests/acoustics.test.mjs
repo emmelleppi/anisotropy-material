@@ -56,6 +56,46 @@ function powerAt(pcm, f) {
 }
 
 describe('deriveAcoustics', () => {
+  it('changes shell branches independently with the geometry', () => {
+    const branch = (model, m, n) => {
+      for (let o = 0; o < model.modes.length; o += acoustics.MODE_STRIDE) {
+        if (model.modes[o + 5] === m && model.modes[o + 6] === n) return model.modes[o];
+      }
+      throw new Error(`Missing (${m},${n}) mode`);
+    };
+    const base = modelOf('crash');
+    const large = modelOf('crash', { bellSize: 1 });
+    assert.ok(branch(large, 2, 0) > branch(base, 2, 0));
+    assert.ok(branch(large, 2, 1) < branch(base, 2, 1));
+    assert.ok(modelOf('crash', { latheBottom: 'wide' }).pitch < base.pitch);
+    assert.ok(modelOf('crash', { latheBottom: 'fine' }).pitch > base.pitch);
+  });
+
+  it('keeps dormant controls out of the acoustic model', () => {
+    for (const [fixed, inactive] of [
+      [{ bellShape: 'none' }, { bellHeight: 1, bellSize: 0, hammerBell: true, latheRawBell: true }],
+      [
+        { hammerPattern: 'none' },
+        { hammerSeed: 19, hammerBell: true, hammerDensity: 0, hammerSize: 1, hammerDepth: 0 },
+      ],
+      [{ latheTop: 'none' }, { latheCoverage: 'bands', latheRawBell: true }],
+      [{ latheCoverage: 'edge' }, { latheRawBell: true }],
+    ])
+      assert.deepEqual(modelOf('crash', fixed), modelOf('crash', { ...fixed, ...inactive }));
+  });
+
+  it('maps contact on the turned face independently of the underside', () => {
+    const full = modelOf('crash');
+    const under = modelOf('crash', { latheBottom: 'none' });
+    assert.deepEqual(full.contact, under.contact);
+    assert.ok(under.trebleDb < full.trebleDb);
+    const raw = modelOf('crash', { latheRawBell: true });
+    assert.ok(raw.contact[6] < full.contact[6]);
+    assert.equal(raw.contact[50], full.contact[50]);
+    const bands = modelOf('crash', { latheCoverage: 'bands' });
+    assert.equal(bands.contact[6], bands.contact[22]);
+    assert.notEqual(bands.contact[6], bands.contact[14]);
+  });
   it('interpolates the baked modes with taper and changes their radial nodes', () => {
     const models = [0, 0.35, 0.7, 1].map((taper) => modelOf('crash', { taper }));
     assert.ok(Math.abs(models[2].pitch - 38.106) < 0.02);
@@ -187,6 +227,12 @@ describe('hybrid playback', () => {
     assert.ok(distance(bow, hit({ angle: 1.2 })) > 0.001);
     assert.ok(distance(hit({ radius: 0.799999 }), hit({ radius: 0.800001, zone: 'edge' })) < 0.0001);
     assert.ok(distance(bow, hit({ angle: 0.4 + 2 * Math.PI })) < 0.0001);
+  });
+  it('uses the cut on the struck face for the attack', () => {
+    const bottom = { underside: true };
+    assert.deepEqual(hit({}), hit(bottom));
+    const raw = { latheBottom: 'none' };
+    assert.ok(distance(hit({}, raw), hit(bottom, raw)) > 0.0001);
   });
   it('varies consecutive attacks and responds to energy from earlier strikes', () => {
     const bow = hit({});

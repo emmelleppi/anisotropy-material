@@ -48,9 +48,10 @@ export function generateHammerBlows(spec: CymbalSpec, shape: CymbalShape): Hamme
 
   const random = createRandom(spec.hammerSeed);
   const coverage = lerp(HAMMER_RANGES.coverage, spec.hammerDensity);
-  const inner = spec.hammerBell
-    ? shape.holeRadius + radius * 1.5
-    : Math.max(shape.bellRadius, shape.holeRadius) + radius;
+  const inner =
+    spec.hammerBell && shape.bellRadius > 0
+      ? shape.holeRadius + radius * 1.5
+      : Math.max(shape.bellRadius, shape.holeRadius) + radius;
   const outer = shape.radius - radius * 0.6;
   if (outer <= inner) return empty;
 

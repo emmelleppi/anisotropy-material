@@ -64,10 +64,13 @@ export class CymbalVoice {
 
   setModel(model: AcousticModel): void {
     this.cancelHits();
+    // Do not let the previous configuration ring over a comparison strike.
+    for (const voice of this.voices) voice.stop(0.045);
+    this.voices.length = 0;
     this.model = model;
   }
 
-  strike(zone: StrikeZone, velocity: number, radius: number, angle: number): void {
+  strike(zone: StrikeZone, velocity: number, radius: number, angle: number, underside: boolean): void {
     if (this.audio.isMuted || !this.model) return;
     // Called synchronously by pointerup. Waiting for the worker first would lose
     // user activation on WebKit, including after a phone call or screen lock.
@@ -76,7 +79,10 @@ export class CymbalVoice {
     const ringing = this.ringing * Math.exp((-0.01382 * (asked - this.lastHit)) / this.model.sustain);
     this.ringing = Math.min(2, ringing + velocity ** 2);
     this.lastHit = asked;
-    const hit = { asked, strike: { zone, velocity, radius, angle, ringing, take: this.take++ } };
+    const hit = {
+      asked,
+      strike: { zone, velocity, radius, angle, underside, ringing, take: this.take++ },
+    };
     if (this.busy) this.queued = hit;
     else this.render(hit);
   }

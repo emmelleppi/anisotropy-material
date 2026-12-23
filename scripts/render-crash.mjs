@@ -1,4 +1,4 @@
-/** Write the dry reference strike to stdout as 24 kHz mono float32. */
+/** Write dry strikes to stdout as 24 kHz mono float32, one per configuration. */
 import { readFileSync } from 'node:fs';
 import { createServer } from 'vite';
 
@@ -10,10 +10,32 @@ try {
   const { decodeResiduals, renderStrike, SAMPLE_RATE } = await vite.ssrLoadModule('/src/audio/synth.ts');
   const bank = decodeResiduals(readFileSync('public/audio/residuals.bin').buffer);
   if (!bank) throw new Error('Invalid audio bank');
-  const spec = createSpec();
-  const model = deriveAcoustics(spec, deriveShape(spec));
-  const pcm = renderStrike(model, { zone: 'edge', velocity: 0.9 }, SAMPLE_RATE, bank);
-  process.stdout.write(Buffer.from(pcm.buffer));
+  const compare = process.argv[2] === '--compare';
+  const configs = compare
+    ? [
+        { latheBottom: 'fine' },
+        { latheBottom: 'wide' },
+        { finish: 'traditional' },
+        { finish: 'brilliant' },
+      ]
+    : [{ alloy: process.argv[2] ?? 'b20' }];
+  for (const patch of configs) {
+    const spec = { ...createSpec(), ...patch };
+    const model = deriveAcoustics(spec, deriveShape(spec));
+    const pcm = renderStrike(
+      model,
+      { zone: 'edge', velocity: 0.9, angle: compare ? 0.65 : 0 },
+      SAMPLE_RATE,
+      bank
+    );
+    if (compare) {
+      const clip = new Float32Array(SAMPLE_RATE * 4);
+      clip.set(pcm.subarray(0, SAMPLE_RATE * 3.75));
+      for (let i = 0; i < SAMPLE_RATE * 0.25; i++)
+        clip[SAMPLE_RATE * 3.75 - 1 - i] *= i / (SAMPLE_RATE * 0.25);
+      process.stdout.write(Buffer.from(clip.buffer));
+    } else process.stdout.write(Buffer.from(pcm.buffer));
+  }
 } finally {
   await vite.close();
 }

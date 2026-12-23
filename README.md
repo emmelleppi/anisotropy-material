@@ -20,7 +20,7 @@ pnpm bake:audio /path/crash-dataset.zip /path/big-rusty-wav.zip
 pnpm check:audio /path/crash-dataset.zip --export
 ```
 
-`--export` aggiorna gli estratti WAV della prova A/B; omettilo per misurare soltanto la distanza spettrale. Dopo modifiche alla sintesi esegui anche `pnpm check:strike` e `pnpm check:ui`.
+`--export` aggiorna gli estratti WAV della prova A/B e il [confronto fra torniture e finiture](https://cymbals.emmelleppi.me/audio/#surface) a colpo fisso. Omettilo per misurare soltanto lo scarto del centroide spettrale sui Crash B8, B10 e B20. Dopo modifiche alla sintesi esegui anche `pnpm check:parameters` (120 confronti fra configurazioni, senza ZIP), `pnpm check:strike` e `pnpm check:ui`.
 
 ## Quick Start
 

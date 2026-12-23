@@ -18,16 +18,26 @@ MASS = 1.983 * 0.9**2
 ELASTICITY = E / (1 - NU**2) * np.array([[1, NU, 0], [NU, 1, 0], [0, 0, (1 - NU) / 2]])
 
 
-def solve_modes(m, taper, elements):
+def solve_modes(m, taper, elements, *, bow=0.13, bell=BELL, height=0.23,
+                curve='round', flange=R):
     # Evaluate all quadrature points at once. Each element has 8 local DOFs.
     h = (R - HOLE) / elements
     points, weights = np.polynomial.legendre.leggauss(4)
     x = np.tile((1 + points) / 2, elements)[:, None]
     r = HOLE + h * (np.repeat(np.arange(elements), len(points))[:, None] + x)
-    s = np.minimum(1, r / BELL)
-    slope = -0.26 * r / R - 0.46 * s * (0.65 + 0.7 * (1 - s**2)) * (r < BELL)
+    # Derivatives of profile.ts: parabolic bow, optional upturned rim and
+    # three bell cross sections. Height and bow are relative to their radii.
+    slope = -2 * bow * r / R * np.where(r > flange, -1.8, 1)
+    if bell:
+        s = np.minimum(1, r / bell)
+        if curve == 'cone':
+            gradient = np.where(s > 0.5, -2, 0)
+        else:
+            p = 4 if curve == 'flat' else 2
+            gradient = -p * s**(p-1) * (0.65 + 0.7 * (1 - s**p))
+        slope += height * gradient * (r < bell)
     area = (np.tile(weights, elements)[:, None] * h / 2) * r
-    thickness = 1 - 0.55 * taper * np.maximum(0, (r - BELL) / (R - BELL))
+    thickness = 1 - 0.55 * taper * np.clip((r - bell) / (flange - bell), 0, 1)
     thickness *= MASS / (2 * np.pi * RHO * (area * thickness * np.hypot(1, slope)).sum())
 
     z = x * 0
@@ -75,17 +85,27 @@ def solve_modes(m, taper, elements):
 
 def bake():
     rows = []
+    sensitivities = []
+    # One control at a time around the reference. Store frequency ratios so
+    # geometry corrections do not double count the change in sheet thickness.
+    variants = [dict(bow=0.06), dict(bow=0.2), dict(bell=R*0.16), dict(bell=R*0.30),
+                dict(height=0.12), dict(height=0.34), dict(curve='flat'), dict(curve='cone'),
+                dict(bell=0), dict(flange=0.84*R)]
     for m in range(19):
         sets = [solve_modes(m, t, 160) for t in (0, 0.7, 1)]
+        ratios = np.array([solve_modes(m, 0.7, 160, **v)[0]/sets[1][0] for v in variants])
+        assert np.isfinite(ratios).all() and (ratios > 0).all()
         if m in (0, 2, 3, 8, 18):
             fine, _ = solve_modes(m, 0.7, 320)
             print(m, sets[1][0].round(1), 'mesh error', np.max(abs(sets[1][0]/fine-1)))
             assert np.max(abs(sets[1][0]/fine-1)) < 0.03
         for i in range(4):
+            sensitivities.append(ratios[:, i].round(5).tolist())
             rows.append([m, i, *[round(float(freq[i]), 3) for freq, _ in sets],
                          *np.rint(np.concatenate([shapes[i] for _, shapes in sets])*1000).astype(int).tolist()])
     out = Path('src/configurator/shellModes.json')
     out.write_text('[\n' + ',\n'.join('  '+json.dumps(row) for row in rows) + '\n]\n')
+    out.with_name('shellSensitivity.json').write_text(json.dumps(sensitivities))
 
 
 if __name__ == '__main__':

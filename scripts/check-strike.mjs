@@ -30,6 +30,11 @@ try {
 
   await browser.addInitScript(() => {
     window.__strikes = [];
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message, ...args) {
+      if (message?.strike) window.__underside = message.strike.underside;
+      return post.call(this, message, ...args);
+    };
     // Measure the actual master output, including mute and browser suspension.
     const connect = AudioNode.prototype.connect;
     AudioNode.prototype.connect = function (destination, ...args) {
@@ -104,6 +109,7 @@ try {
     return result[0];
   };
   await tap(cx + 100, cy);
+  assert.equal(await browser.evaluate(() => window.__underside), false);
   await browser.evaluate(() => window.__meter.context.suspend());
   await tap(cx + 100, cy);
   assert.equal((await click(8, 8)).length, 0, 'A click on the background played a sound');
@@ -131,6 +137,11 @@ try {
   await browser.waitReady();
   const rideBow = await tap(cx + rim * 0.5, cy);
   assert.ok(rideBow && rideBow.print !== bow.print, 'A ride sounds like the crash');
+
+  await browser.open(`${serverUrl(server)}?hideUi&dpr=1&view=under`);
+  await browser.waitReady();
+  await tap(cx + 100, cy);
+  assert.equal(await browser.evaluate(() => window.__underside), true);
 
   assert.deepEqual(browser.errors, [], `Console errors:\n${browser.errors.join('\n')}`);
   console.log(

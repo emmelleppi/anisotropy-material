@@ -48,6 +48,12 @@ try {
         summary: panel.querySelector('.panel__summary').textContent,
         diameterMax: field('Diameter').querySelector('input').max,
         bellSizeDisabled: field('Bell size').querySelector('input').disabled,
+        hammerAgainDisabled: [...panel.querySelectorAll('button')].find(
+          (b) => b.textContent === 'Hammer it again'
+        ).disabled,
+        rawBellDisabled: [...panel.querySelectorAll('label')]
+          .find((l) => l.textContent === 'Leave the bell raw')
+          .querySelector('input').disabled,
         open: panel.dataset.open,
         bodyHidden: panel.querySelector('.panel__body').hidden,
         unlabelled: [...panel.querySelectorAll('select, input')].filter((c) => !c.labels?.length).length,
@@ -105,6 +111,13 @@ try {
   const onPanel = await click(panelLeft + 40, 40);
   assert.deepEqual(onPanel, { strikes: 0, onCanvas: false }, 'A click on the panel played the cymbal');
   const loud = await browser.evaluate(() => window.__peak);
+  assert.equal(initial.rawBellDisabled, false);
+  await set('Top coverage', 'edge');
+  assert.equal((await state()).rawBellDisabled, true);
+  await set('Top coverage', 'full');
+  await set('Pattern', 'none');
+  assert.equal((await state()).hammerAgainDisabled, true);
+  await set('Pattern', 'hand');
   await set('Strike strength', '25');
   assert.equal((await click(panelLeft / 2 + 120, 430)).strikes, 1);
   assert.ok(
@@ -124,6 +137,7 @@ try {
   assert.match(changed.summary, /20″ China/);
   assert.equal(changed.diameterMax, '22', 'Diameter range did not follow the type');
   assert.equal(changed.bellSizeDisabled, true, 'Bell sliders should be off on a cymbal with no bell');
+  assert.equal(changed.rawBellDisabled, true);
 
   await browser.evaluate(() => document.querySelector('.panel__toggle').click());
   const closed = await state();

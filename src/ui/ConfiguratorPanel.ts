@@ -106,15 +106,25 @@ export class ConfiguratorPanel {
         this.range('hammerDensity', 'Density', (s) => s.hammerPattern !== 'none'),
         this.range('hammerSize', 'Hammer size', (s) => s.hammerPattern !== 'none'),
         this.range('hammerDepth', 'Depth', (s) => s.hammerPattern !== 'none'),
-        this.checkbox('hammerBell', 'Hammer the bell too', (s) => s.hammerPattern !== 'none'),
-        this.button('Hammer it again', () =>
-          this.store.update({ hammerSeed: Math.floor(Math.random() * (MAX_SEED + 1)) })
+        this.checkbox(
+          'hammerBell',
+          'Hammer the bell too',
+          (s) => s.hammerPattern !== 'none' && s.bellShape !== 'none'
+        ),
+        this.button(
+          'Hammer it again',
+          () => this.store.update({ hammerSeed: Math.floor(Math.random() * (MAX_SEED + 1)) }),
+          (s) => s.hammerPattern !== 'none'
         ),
       ]),
       this.section('Lathing', false, [
         this.select('latheTop', 'Top', LATHE_STYLES),
         this.select('latheCoverage', 'Top coverage', LATHE_COVERAGES, (s) => s.latheTop !== 'none'),
-        this.checkbox('latheRawBell', 'Leave the bell raw', (s) => s.latheTop !== 'none'),
+        this.checkbox(
+          'latheRawBell',
+          'Leave the bell raw',
+          (s) => s.latheTop !== 'none' && s.bellShape !== 'none' && s.latheCoverage !== 'edge'
+        ),
         this.select('latheBottom', 'Underside', LATHE_STYLES),
       ]),
       this.section('Finish', false, [this.select('finish', 'Finish', FINISHES)]),
@@ -290,10 +300,18 @@ export class ConfiguratorPanel {
     return row;
   }
 
-  private button(label: string, onClick: () => void): HTMLButtonElement {
+  private button(
+    label: string,
+    onClick: () => void,
+    enabled?: (spec: CymbalSpec) => boolean
+  ): HTMLButtonElement {
     const button = el('button', 'panel__button', label);
     button.type = 'button';
     button.addEventListener('click', onClick);
+    if (enabled)
+      this.syncs.push((spec) => {
+        button.disabled = !enabled(spec);
+      });
     return button;
   }
 
