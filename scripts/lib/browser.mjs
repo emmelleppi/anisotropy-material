@@ -165,6 +165,13 @@ async function createPage(socket, width, height) {
     errors,
     evaluate,
 
+    /** A trusted touch gesture, including the browser's normal activation checks. */
+    async tap(x, y) {
+      await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    },
+
     /** Navigates and waits for `load`. */
     async open(url) {
       const loaded = new Promise((resolve) => {

@@ -16,6 +16,7 @@ const MAX_VOICES = 4;
 const GROUP = 'cymbal';
 
 type Pending = { key: string; version: number; resolve: (pcm: Float32Array) => void };
+type PlaybackSession = { type: string };
 
 /**
  * The sound of the configured cymbal. Each strike is synthesised offline (in a Worker when
@@ -35,9 +36,14 @@ export class CymbalVoice {
   private readonly registered = new Set<string>();
   private readonly voices: PlayingSound[] = [];
   private warmupTimer: number | null = null;
+  private waitingHit: { key: string; volume: number; asked: number } | null = null;
+  private muteVersion = 0;
+  private session: PlaybackSession | null = null;
+  private previousSessionType = 'auto';
 
   constructor(audio: AudioManager) {
     this.audio = audio;
+    audio.onMuteChange.add(this.handleMute);
     try {
       this.worker = new Worker(new URL('./synth.worker.ts', import.meta.url), { type: 'module' });
       this.worker.onmessage = (event: MessageEvent<RenderResponse>) => {
@@ -61,6 +67,7 @@ export class CymbalVoice {
   setModel(model: AcousticModel): void {
     this.model = model;
     this.version++;
+    this.waitingHit = null;
     this.pcm.clear();
     this.inFlight.clear();
     this.registered.clear();
@@ -75,21 +82,89 @@ export class CymbalVoice {
 
   /** Plays a strike, rendering it first if this is the first time it is heard. */
   strike(zone: StrikeZone, velocity: number): void {
+    if (this.audio.isMuted || !this.model) return;
+    // Called synchronously by pointerup. Waiting for the worker first would lose
+    // user activation on WebKit, including after a phone call or screen lock.
+    this.activate();
     const layer = velocity < 0.6 ? LAYERS[0] : LAYERS[1];
     const key = this.keyOf(zone, layer.name);
     const volume = Math.min(1.4, Math.max(0.3, velocity / layer.velocity));
+    const asked = performance.now();
     if (this.pcm.has(key)) {
-      this.play(key, volume);
+      this.play(key, volume, asked);
       return;
     }
-    const asked = performance.now();
     const version = this.version;
+    const muteVersion = this.muteVersion;
     void this.request(zone, layer).then(() => {
-      if (version === this.version && performance.now() - asked < MAX_LATE_MS) this.play(key, volume);
+      if (version === this.version && muteVersion === this.muteVersion) this.play(key, volume, asked);
     });
   }
 
+  private readonly handleMute = (muted: boolean): void => {
+    this.muteVersion++;
+    this.waitingHit = null;
+    if (muted) this.releaseSession();
+    else this.activate();
+  };
+
+  private activate(): void {
+    if (!this.model || this.audio.isMuted || document.hidden) return;
+    // iOS may route Web Audio as ambient sound (silenced by the ringer switch).
+    // Request music playback where supported; other browsers use plain Web Audio.
+    if (!this.session) {
+      try {
+        const session = (navigator as Navigator & { audioSession?: PlaybackSession }).audioSession;
+        if (session) {
+          this.previousSessionType = session.type;
+          session.type = 'playback';
+          this.session = session;
+        }
+      } catch {
+        // The host can expose a read-only audio session.
+      }
+    }
+    if (this.audio.context?.state === 'running') return;
+    // Some WebKit versions only grant activation at touchend. Retry within that
+    // same tap without dispatching a second strike or awaiting an earlier resume.
+    window.addEventListener('touchend', this.retryActivation, { once: true, passive: true });
+    this.resume();
+  }
+
+  private readonly retryActivation = (): void => {
+    if (!this.audio.isMuted && !document.hidden) this.resume();
+  };
+
+  private resume(): void {
+    void this.audio
+      .unlock()
+      .then(() => {
+        if (this.audio.context?.state !== 'running') return;
+        window.removeEventListener('touchend', this.retryActivation);
+        const hit = this.waitingHit;
+        this.waitingHit = null;
+        if (hit) this.play(hit.key, hit.volume, hit.asked);
+      })
+      .catch(() => {
+        // Another trusted gesture can retry a blocked or interrupted context.
+      });
+  }
+
+  private releaseSession(): void {
+    window.removeEventListener('touchend', this.retryActivation);
+    try {
+      if (this.session?.type === 'playback') this.session.type = this.previousSessionType;
+    } catch {
+      // Session control may no longer be available when leaving the page.
+    }
+    this.session = null;
+  }
+
   dispose(): void {
+    this.version++;
+    this.waitingHit = null;
+    this.audio.onMuteChange.remove(this.handleMute);
+    this.releaseSession();
     if (this.warmupTimer !== null) window.clearTimeout(this.warmupTimer);
     this.warmupTimer = null;
     this.worker?.terminate();
@@ -143,10 +218,15 @@ export class CymbalVoice {
     });
   }
 
-  private play(key: string, volume: number): void {
+  private play(key: string, volume: number, asked: number): void {
+    if (this.audio.isMuted || document.hidden || performance.now() - asked >= MAX_LATE_MS) return;
     const context = this.audio.context;
     const samples = this.pcm.get(key);
     if (!context || !samples || samples.length === 0) return;
+    if (context.state !== 'running') {
+      this.waitingHit = { key, volume, asked };
+      return;
+    }
     if (!this.registered.has(key)) {
       const buffer = context.createBuffer(1, samples.length, SAMPLE_RATE);
       buffer.getChannelData(0).set(samples);

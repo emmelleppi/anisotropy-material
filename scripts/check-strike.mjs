@@ -25,11 +25,20 @@ try {
   browser = await launchBrowser({
     width: WIDTH,
     height: HEIGHT,
-    args: ['--autoplay-policy=no-user-gesture-required'],
+    args: ['--autoplay-policy=user-gesture-required'],
   });
 
   await browser.addInitScript(() => {
     window.__strikes = [];
+    // Measure the actual master output, including mute and browser suspension.
+    const connect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function (destination, ...args) {
+      if (destination === this.context.destination) {
+        window.__meter = this.context.createAnalyser();
+        connect.call(this, window.__meter);
+      }
+      return connect.call(this, destination, ...args);
+    };
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {
       const data = this.buffer.getChannelData(0);
@@ -39,7 +48,12 @@ try {
         sum += Math.abs(data[i]) * ((i % 97) + 1);
         peak = Math.max(peak, Math.abs(data[i]));
       }
-      window.__strikes.push({ seconds: this.buffer.duration, peak, print: Math.round(sum) });
+      window.__strikes.push({
+        state: this.context.state,
+        seconds: this.buffer.duration,
+        peak,
+        print: Math.round(sum),
+      });
       return start.apply(this, args);
     };
   });
@@ -67,6 +81,31 @@ try {
 
   const cx = WIDTH / 2;
   const cy = HEIGHT / 2;
+  const tap = async (x, y) => {
+    const before = await browser.evaluate(() => window.__strikes.length);
+    await browser.tap(x, y);
+    const result = await browser.evaluate(async (before) => {
+      const deadline = performance.now() + 1800;
+      const samples = new Float32Array(2048);
+      while (performance.now() < deadline) {
+        const meter = window.__meter;
+        if (meter && window.__strikes.length > before && meter.context.state === 'running') {
+          meter.getFloatTimeDomainData(samples);
+          if (samples.some((value) => Math.abs(value) > 0.001)) {
+            return window.__strikes.slice(before);
+          }
+        }
+        await new Promise(requestAnimationFrame);
+      }
+      return [];
+    }, before);
+    assert.equal(result.length, 1, 'Expected one audible strike from the touch gesture');
+    assert.equal(result[0].state, 'running', 'Strike started before Web Audio was running');
+    return result[0];
+  };
+  await tap(cx + 100, cy);
+  await browser.evaluate(() => window.__meter.context.suspend());
+  await tap(cx + 100, cy);
   assert.equal((await click(8, 8)).length, 0, 'A click on the background played a sound');
 
   // Walk outwards until the clicks stop landing on metal: that is the rim
@@ -90,7 +129,7 @@ try {
   // A new configuration has a new sound
   await browser.open(`${serverUrl(server)}?hideUi&dpr=1&view=top&type=ride`);
   await browser.waitReady();
-  const [rideBow] = await click(cx + rim * 0.5, cy);
+  const rideBow = await tap(cx + rim * 0.5, cy);
   assert.ok(rideBow && rideBow.print !== bow.print, 'A ride sounds like the crash');
 
   assert.deepEqual(browser.errors, [], `Console errors:\n${browser.errors.join('\n')}`);

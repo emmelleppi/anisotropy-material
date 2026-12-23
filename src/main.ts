@@ -19,7 +19,13 @@ async function bootstrap(): Promise<void> {
 
   const backend = new ThreeWebGPUBackend();
   // Khronos PBR Neutral keeps the hue of the alloy in the highlights, where AgX would wash it out
-  const engine = new Engine({ canvas, backend, settings: { toneMapMode: 'neutral' } });
+  // The instrument requests media playback only on a hit or an explicit unmute.
+  const engine = new Engine({
+    canvas,
+    backend,
+    autoUnlockAudio: false,
+    settings: { toneMapMode: 'neutral' },
+  });
   // The cymbal lives in the query string, so any configuration is a shareable link
   const store = new ConfiguratorStore(specFromQuery(window.location.search));
   store.onChange.add((spec) => {

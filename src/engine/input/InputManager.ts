@@ -110,7 +110,7 @@ export class InputManager {
     this.isDown = false;
     const dist = Math.hypot(e.clientX - this.downPixelX, e.clientY - this.downPixelY);
     const elapsed = performance.now() - this.downTime;
-    if (dist < CLICK_MAX_DIST && elapsed < CLICK_MAX_TIME_MS) {
+    if (e.type !== 'pointercancel' && dist < CLICK_MAX_DIST && elapsed < CLICK_MAX_TIME_MS) {
       this.justClicked = true;
       this.onClick.dispatch(this.ndc.x, this.ndc.y);
     }
