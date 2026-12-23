@@ -1,4 +1,5 @@
 import type { AcousticModel } from '@configurator/acoustics';
+import { neuralPower } from './neuralWash';
 
 export const SAMPLE_RATE = 24000;
 const ATTACK = 1440;
@@ -66,15 +67,7 @@ function inverse(real: Float32Array, imag: Float32Array): void {
   }
 }
 
-/** Mix independent spectra in power. Retune groups of bands by the computed
- * shell ratios; the opening and decay are independent of pitch. */
-function washSpectrum(
-  bank: Float32Array,
-  weights: Float32Array,
-  model: AcousticModel,
-  drive: number,
-  rates: Float32Array
-): Float32Array {
+function recordedPower(bank: Float32Array, weights: Float32Array): Float32Array {
   const power = new Float32Array(BANDS * FRAMES);
   for (let j = 0; j < TRACKS; j++) {
     const w = weights[j]!;
@@ -82,6 +75,17 @@ function washSpectrum(
     const start = j * TRACK + ATTACK + TONE;
     for (let i = 0; i < power.length; i++) power[i]! += (w * bank[start + i]!) ** 2;
   }
+  return power;
+}
+
+/** Retune groups of bands by the computed shell ratios; the opening and
+ * decay are independent of pitch. */
+function washSpectrum(
+  power: Float32Array,
+  model: AcousticModel,
+  drive: number,
+  rates: Float32Array
+): Float32Array {
   const result = new Float32Array(power.length);
   for (let b = 0; b < BANDS; b++) {
     const f = ((b + 0.5) * SAMPLE_RATE) / (2 * BANDS);
@@ -223,12 +227,14 @@ export function addSpectrum(
   velocity: number,
   variation: number,
   drive: number,
-  seed: number
-): void {
+  seed: number,
+  neural: boolean
+): Float32Array {
   const weights = mix(model, bell, edge, velocity);
   const ref = reference[model.type];
   const rates = model.bandRates.map((v, i) => v / ref.rates[i]!);
-  const wash = renderWash(washSpectrum(bank, weights, model, drive, rates), seed);
+  const power = neural ? neuralPower(weights) : recordedPower(bank, weights);
+  const wash = renderWash(washSpectrum(power, model, drive, rates), seed);
   const step = SAMPLE_RATE / rate;
   const cup = Math.max(0.65, Math.min(1.55, (model.bellPitch / 670) ** 0.4));
   const pitch =
@@ -258,4 +264,5 @@ export function addSpectrum(
     out[n]! += filtered;
     level *= decay;
   }
+  return weights;
 }

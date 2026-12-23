@@ -32,7 +32,10 @@ try {
     window.__strikes = [];
     const post = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function (message, ...args) {
-      if (message?.strike) window.__underside = message.strike.underside;
+      if (message?.strike) {
+        window.__underside = message.strike.underside;
+        window.__neural = message.strike.neural;
+      }
       return post.call(this, message, ...args);
     };
     // Measure the actual master output, including mute and browser suspension.
@@ -81,7 +84,8 @@ try {
     );
 
   // Top view: the cymbal is a disc centred on screen
-  await browser.open(`${serverUrl(server)}?hideUi&dpr=1&view=top`);
+  const sound = process.argv.includes('--neural') ? '&sound=neural' : '';
+  await browser.open(`${serverUrl(server)}?hideUi&dpr=1&view=top${sound}`);
   await browser.waitReady();
 
   const cx = WIDTH / 2;
@@ -109,6 +113,7 @@ try {
     return result[0];
   };
   await tap(cx + 100, cy);
+  assert.equal(await browser.evaluate(() => window.__neural), Boolean(sound));
   assert.equal(await browser.evaluate(() => window.__underside), false);
   await browser.evaluate(() => window.__meter.context.suspend());
   await tap(cx + 100, cy);
@@ -133,12 +138,12 @@ try {
   assert.equal(new Set([bell.print, bow.print, edge.print]).size, 3, 'Zones do not sound different');
 
   // A new configuration has a new sound
-  await browser.open(`${serverUrl(server)}?hideUi&dpr=1&view=top&type=ride`);
+  await browser.open(`${serverUrl(server)}?hideUi&dpr=1&view=top&type=ride${sound}`);
   await browser.waitReady();
   const rideBow = await tap(cx + rim * 0.5, cy);
   assert.ok(rideBow && rideBow.print !== bow.print, 'A ride sounds like the crash');
 
-  await browser.open(`${serverUrl(server)}?hideUi&dpr=1&view=under`);
+  await browser.open(`${serverUrl(server)}?hideUi&dpr=1&view=under${sound}`);
   await browser.waitReady();
   await tap(cx + 100, cy);
   assert.equal(await browser.evaluate(() => window.__underside), true);

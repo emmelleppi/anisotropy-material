@@ -5,8 +5,8 @@ Creative Commons Attribution 4.0 International: https://creativecommons.org/lice
 Adapted for the three crash layers in residuals.bin and mixed with synthesised modes.
 Takes 1–10 of each instrument inform the time-varying EQ, level and impact
 corrections in crashFit.json. Takes 11–15 are used for comparison.
-Listening test: recording.wav is B20 take 11; hybrid.wav uses take 3 in the model.
-Both are four-second mono excerpts resampled to 24 kHz, faded and RMS-matched.
+Listening test: recording.wav is B20 take 11. The b10- and b8- recordings
+are also take 11. Hybrid and Neural use the three source takes listed above.
 surface.wav uses the same hybrid model and B20 take 3. Four strikes with identical
 contact and velocity: fine and wide underside cuts, then traditional and brilliant
 finishes with traditional cuts on both faces. Each strike fades before the next.
@@ -15,6 +15,18 @@ Big Rusty Drums 1.100 — Karoryfer Samples, rendered as one-shots by Intuzu LLC
 https://audizer.com/free-drum-kits/big-rusty/
 CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
 Ride, Ride Bell, China, Crash and Open Hat (soft and hard).
+The ride-, bell-, china- and hihat- listening tests use medium hits for
+the studio reference, held out from both the bank and neural training.
+
+Neural models: washNet.json learns the time-varying noise spectrum from
+the first ten takes of each crash and the ten Big Rusty hits listed above.
+responseNet.json learns three filter gains from the same material except
+the two Big Rusty crash hits. Training: scripts/assets/train_wash.py and
+train_response.py. No producer website demos were used.
+
+Each listening test compares recording.wav, hybrid.wav and neural.wav
+(with the corresponding prefix), in mono at 24 kHz, trimmed to equal
+duration, faded out and RMS-matched within that set.
 
 Changes to both sources: onset alignment, mono conversion, resampling, filtering,
 level adjustment, trimming, fade and logarithmic encoding. Impacts, tonal

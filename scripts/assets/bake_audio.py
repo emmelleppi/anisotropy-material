@@ -40,7 +40,7 @@ def encode(y):
     return np.rint(np.sign(y)*127*np.log1p(255*abs(y))/np.log(256)).astype('i1').tobytes()
 
 
-def residual(samples, crash):
+def decompose(samples, crash):
     # Keep the attack separate. Persistent, narrow spectral peaks become the
     # pitchable tonal layer. Store only time-varying band powers for the wash.
     y = sosfilt(butter(3, 110 if crash else 350, 'highpass', fs=RATE, output='sos'), samples)
@@ -63,7 +63,11 @@ def residual(samples, crash):
     # Running sums may undershoot zero by roundoff in the padded silence.
     magnitudes = np.sqrt(2*np.maximum(0,uniform_filter1d(bands, 3, axis=0)))/512
     assert magnitudes.shape == (470, 64)
-    return encode(y[:1440]) + encode(tone[:LENGTH]) + encode(magnitudes)
+    return y[:1440], tone[:LENGTH], magnitudes
+
+
+def residual(samples, crash):
+    return b''.join(encode(layer) for layer in decompose(samples, crash))
 
 
 def bake(dataset, drums):

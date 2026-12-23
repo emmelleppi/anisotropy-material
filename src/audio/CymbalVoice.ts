@@ -28,6 +28,7 @@ export class CymbalVoice {
   private ringing = 0;
   private memory: StrikeMemory | null = null;
   private comparing = false;
+  private neural = false;
   private take = 0;
   private readonly voices: PlayingSound[] = [];
   private waitingHit: { samples: Float32Array; asked: number } | null = null;
@@ -83,8 +84,15 @@ export class CymbalVoice {
     if (this.comparing) this.stop();
   }
 
+  setNeural(enabled: boolean): void {
+    if (enabled === this.neural) return;
+    this.stop();
+    this.neural = enabled;
+  }
+
   compare(
     saved: AcousticModel,
+    savedNeural: boolean,
     side: 'A' | 'B',
     zone: StrikeZone,
     velocity: number,
@@ -96,7 +104,8 @@ export class CymbalVoice {
     this.comparing = true;
     const hit = {
       asked: performance.now(),
-      strike: fixedContact(zone, velocity),
+      strike: { ...fixedContact(zone, velocity), neural: side === 'A' ? savedNeural : this.neural },
+      matchNeural: side === 'A' ? this.neural : savedNeural,
       model: side === 'A' ? saved : this.model,
       matchTo: match ? (side === 'A' ? this.model : saved) : undefined,
     };
@@ -119,7 +128,17 @@ export class CymbalVoice {
     const hit = {
       asked,
       model: this.model,
-      strike: { zone, velocity, radius, angle, underside, ringing, motion, take: this.take++ },
+      strike: {
+        zone,
+        velocity,
+        radius,
+        angle,
+        underside,
+        ringing,
+        motion,
+        take: this.take++,
+        neural: this.neural,
+      },
     };
     if (this.busy) this.queued = hit;
     else this.render(hit);

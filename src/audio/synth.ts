@@ -2,6 +2,7 @@ import { contactDb } from '@configurator/acousticSurface';
 import { type AcousticModel, excitation, MODE_STRIDE, type StrikeZone } from '@configurator/acoustics';
 import { dentDepth } from '@configurator/hammerResponse';
 import curves from './crashFit.json';
+import { shapeResponse } from './neuralWash';
 import { addSpectrum } from './spectrum';
 
 export { decodeResiduals, SAMPLE_RATE } from './spectrum';
@@ -18,8 +19,11 @@ export interface Strike {
   /** Signed modal velocity at the instant of impact, indexed like the model. */
   motion?: Float32Array;
   take?: number;
+  neural?: boolean;
   /** Offline calibration renders bypass their own fitted corrections. */
   skipFit?: boolean;
+  /** Render the neural wash without its learned response during training. */
+  skipResponse?: boolean;
 }
 
 const TAU = Math.PI * 2;
@@ -202,19 +206,21 @@ export function renderStrike(
     : 0.15 + 0.11 * bell + 0.085 * edge;
   const scale = bodyLevel / Math.sqrt(Math.max(energy, 0.01));
   for (let n = 0; n < length; n++) out[n]! *= scale;
-  if (bank)
-    addSpectrum(
-      out,
-      bank,
-      model,
-      sampleRate,
-      bell,
-      edge,
-      velocity,
-      variation,
-      drive,
-      model.seed + 7919 * (strike.take ?? 0)
-    );
+  const weights = bank
+    ? addSpectrum(
+        out,
+        bank,
+        model,
+        sampleRate,
+        bell,
+        edge,
+        velocity,
+        variation,
+        drive,
+        model.seed + 7919 * (strike.take ?? 0),
+        strike.neural ?? false
+      )
+    : undefined;
   // Stick contact and broadband turbulent component. Seeded for repeatable comparisons.
   let state = (model.seed + 97 * (strike.take ?? 0)) | 0;
   let previous = 0;
@@ -243,6 +249,7 @@ export function renderStrike(
     previous = white;
   }
   if (bank && !strike.skipFit) applyFit(out, model, edge, sampleRate);
+  if (weights && strike.neural && !strike.skipResponse) shapeResponse(out, weights, sampleRate);
   for (let n = 0; n < length; n++) peak = Math.max(peak, Math.abs(out[n]!));
   const gain = (0.84 * velocity ** 0.82) / Math.max(peak, 0.001);
   const fade = sampleRate * 0.075;

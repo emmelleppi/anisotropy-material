@@ -25,7 +25,15 @@ export interface ConfiguratorPanelOptions {
   onLayout(shiftX: number, shiftY: number): void;
   /** Toggles the sound and returns whether it is now muted */
   onToggleMute(): boolean;
-  onCompare(saved: CymbalSpec, side: 'A' | 'B', zone: StrikeZone, match: boolean): void;
+  neural: boolean;
+  onNeural(enabled: boolean): void;
+  onCompare(
+    saved: CymbalSpec,
+    savedNeural: boolean,
+    side: 'A' | 'B',
+    zone: StrikeZone,
+    match: boolean
+  ): void;
   onStopComparison(): void;
   strikeVelocity: number;
   onVelocity(value: number): void;
@@ -135,7 +143,7 @@ export class ConfiguratorPanel {
         this.select('latheBottom', 'Underside', LATHE_STYLES),
       ]),
       this.section('Finish', false, [this.select('finish', 'Finish', FINISHES)]),
-      this.compareSection(options),
+      ...this.soundControls(options),
       this.footer(options)
     );
 
@@ -325,8 +333,17 @@ export class ConfiguratorPanel {
     return button;
   }
 
-  private compareSection(options: ConfiguratorPanelOptions): HTMLElement {
+  private soundControls(options: ConfiguratorPanelOptions): HTMLElement[] {
     let saved: CymbalSpec | undefined;
+    let savedNeural = false;
+    const engine = el('select');
+    engine.append(new Option('Hybrid', 'hybrid'), new Option('Neural · beta', 'neural'));
+    engine.value = options.neural ? 'neural' : 'hybrid';
+    const neural = () => engine.value === 'neural';
+    engine.addEventListener('change', () => {
+      options.onNeural(neural());
+      refresh(this.store.spec);
+    });
     let timer: number | undefined;
     const info = el('p', 'panel__caption');
     const status = el('p', 'panel__caption');
@@ -349,11 +366,12 @@ export class ConfiguratorPanel {
     const save = this.button('Save A', () => {
       this.stopComparison();
       saved = { ...this.store.spec };
+      savedNeural = neural();
       refresh(this.store.spec);
     });
     const play = (side: 'A' | 'B') => {
       if (!saved || this.muted) return;
-      options.onCompare(saved, side, zone.value as StrikeZone, match.checked);
+      options.onCompare(saved, savedNeural, side, zone.value as StrikeZone, match.checked);
       status.textContent = `${side} · ${side === 'A' ? 'Saved' : 'Current'}${timer !== undefined ? ' · Alternating every 3 s' : ''}`;
       a.dataset.active = String(side === 'A');
       b.dataset.active = String(side === 'B');
@@ -390,18 +408,20 @@ export class ConfiguratorPanel {
       this.stopComparison();
       a.disabled = b.disabled = loop.disabled = !saved || this.muted;
       if (!saved) {
-        info.textContent = 'Save A, then edit the cymbal to hear B at the same point and strength.';
+        info.textContent =
+          'Save A, then change the sound engine or edit the cymbal to hear B at the same point and strength.';
         return;
       }
       const changed = (Object.keys(saved) as (keyof CymbalSpec)[]).filter(
         (key) => spec[key] !== saved?.[key]
       );
-      info.textContent = `A: ${saved.diameter}″ ${CYMBAL_TYPES[saved.type].label} · ${ALLOYS[saved.alloy].label} · ${WEIGHT_CLASSES[saved.weight].label}`;
+      const count = changed.length + Number(savedNeural !== neural());
+      info.textContent = `A: ${savedNeural ? 'Neural' : 'Hybrid'} · ${saved.diameter}″ ${CYMBAL_TYPES[saved.type].label} · ${ALLOYS[saved.alloy].label} · ${WEIGHT_CLASSES[saved.weight].label}`;
       save.textContent = 'Replace A';
       status.textContent = this.muted
         ? 'Turn sound on to compare.'
-        : changed.length
-          ? `B: ${changed.length} ${changed.length === 1 ? 'change' : 'changes'}`
+        : count
+          ? `B: ${neural() ? 'Neural' : 'Hybrid'} · ${count} ${count === 1 ? 'change' : 'changes'}`
           : 'A and B are identical. Edit the cymbal for B.';
     };
     this.syncs.push(refresh);
@@ -440,7 +460,7 @@ export class ConfiguratorPanel {
       },
       { signal }
     );
-    return section;
+    return [this.field('Sound engine', engine), section];
   }
 
   private footer(options: ConfiguratorPanelOptions): HTMLElement {

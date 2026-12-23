@@ -242,6 +242,73 @@ describe('deriveAcoustics', () => {
 });
 
 describe('hybrid playback', () => {
+  it('reproduces the quantized PyTorch decoder for an interpolated articulation', async () => {
+    const { neuralPower } = await vite.ssrLoadModule('/src/audio/neuralWash.ts');
+    const w = new Float32Array(13);
+    assert.ok(neuralPower(w).every((x) => x === 0));
+    w[0] = Math.sqrt(0.3);
+    w[1] = Math.sqrt(0.7);
+    const power = neuralPower(w);
+    assert.equal(power.length, 470 * 64);
+    assert.ok(power.every((x) => Number.isFinite(x) && x >= 0));
+    for (const [bin, expected] of [
+      [1, 1.3589e-5],
+      [8, 1.3071e-5],
+      [17, 1.1843e-5],
+    ]) {
+      assert.ok(Math.abs(power[31 * 64 + bin] / expected - 1) < 0.001);
+    }
+  });
+  it('generates its own wash, retaining the modal fallback without a bank', () => {
+    const model = modelOf('crash');
+    const strike = comparison.fixedContact('edge', 0.9);
+    const play = (data, neural) =>
+      synth.renderStrike(model, { ...strike, neural }, synth.SAMPLE_RATE, data);
+    const clean = bank.slice();
+    const size = bank.length / 13;
+    for (let i = 0; i < 13; i++) clean.fill(0, i * size + 121440, (i + 1) * size);
+    assert.deepEqual(play(clean, true), play(bank, true));
+    assert.ok(distance(play(bank, true), play(bank, false)) > 0.001);
+    assert.deepEqual(play(undefined, true), play(undefined, false));
+  });
+  it('matches the two engines at the same contact without losing their timbres', () => {
+    const model = modelOf('ride');
+    const play = (neural) =>
+      comparison.renderRequest(
+        {
+          model,
+          matchTo: model,
+          strike: { ...comparison.fixedContact('bell', 0.575), neural },
+          matchNeural: !neural,
+        },
+        bank
+      );
+    const a = play(false),
+      b = play(true);
+    assert.ok(distance(a, b) > 0.001);
+    assert.ok(Math.abs(comparison.weightedEnergy(a) / comparison.weightedEnergy(b) - 1) < 1e-5);
+    assert.deepEqual(b, play(true));
+  });
+  it('keeps neural strikes finite across articulations, strength and motion', () => {
+    for (const type of ['crash', 'ride', 'china', 'hihat', 'splash']) {
+      const model = modelOf(type);
+      for (const [zone, v] of [
+        ['bell', 0.1],
+        ['bow', 0.575],
+        ['edge', 1],
+      ]) {
+        const pcm = synth.renderStrike(
+          model,
+          { zone, velocity: v, neural: true, take: 3, ringing: 1 },
+          synth.SAMPLE_RATE,
+          bank
+        );
+        const peak = pcm.reduce((p, x) => Math.max(p, Math.abs(x)), 0);
+        assert.ok(peak > 0.05 && peak <= 0.85, `${type} ${zone} ${peak}`);
+        assert.equal(Math.abs(pcm.at(-1)), 0);
+      }
+    }
+  });
   it('loads thirteen decomposed takes and rejects stale or incomplete downloads', () => {
     assert.equal(bank?.length, 13 * (1440 + 5 * synth.SAMPLE_RATE + 64 * 470));
     assert.equal(synth.decodeResiduals(new ArrayBuffer(bank.length + 4)), undefined);

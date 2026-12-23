@@ -261,6 +261,10 @@ body {
   margin-bottom: 12px;
 }
 
+.panel__body > .panel__field {
+  margin: 12px 14px 0;
+}
+
 .panel__label {
   display: flex;
   justify-content: space-between;

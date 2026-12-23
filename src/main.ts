@@ -33,6 +33,8 @@ async function bootstrap(): Promise<void> {
     window.history.replaceState(null, '', `${window.location.pathname}${query}`);
   });
   const scene = new CymbalScene(engine, backend, store);
+  const neural = new URLSearchParams(location.search).get('sound') === 'neural';
+  scene.setNeural(neural);
 
   let panel: ConfiguratorPanel | null = null;
   if (engine.settings.hideUi) {
@@ -43,7 +45,16 @@ async function bootstrap(): Promise<void> {
       onView: (name) => scene.setView(name),
       onLayout: (x, y) => scene.setFrameShift(x, y),
       onToggleMute: () => engine.audio.toggleMute(),
-      onCompare: (saved, side, zone, match) => scene.compare(saved, side, zone, match),
+      neural,
+      onNeural: (enabled) => {
+        scene.setNeural(enabled);
+        const url = new URL(location.href);
+        if (enabled) url.searchParams.set('sound', 'neural');
+        else url.searchParams.delete('sound');
+        history.replaceState(null, '', url);
+      },
+      onCompare: (saved, savedNeural, side, zone, match) =>
+        scene.compare(saved, savedNeural, side, zone, match),
       onStopComparison: () => scene.stopComparison(),
       strikeVelocity: scene.strikeVelocity,
       onVelocity: (value) => {

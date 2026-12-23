@@ -160,6 +160,15 @@ try {
   assert.notEqual((await listen('Play A'))[0], a);
   await compare('Replace A');
   assert.deepEqual(await listen('Play A'), await listen('Play B'));
+  await set('Sound engine', 'neural');
+  assert.ok((await state()).search.includes('sound=neural'));
+  const [hybrid] = await listen('Play A');
+  const [neural] = await listen('Play B');
+  assert.ok(hybrid > 0 && neural > 0 && hybrid !== neural, 'Engine selection must be saved with A');
+  assert.deepEqual(await listen('Play A'), [hybrid]);
+  await set('Sound engine', 'hybrid');
+  assert.ok(!(await state()).search.includes('sound='));
+  assert.deepEqual(await listen('Play A'), await listen('Play B'));
   await compare('Loop A/B');
   await set('Finish', 'traditional');
   assert.equal(

@@ -1,6 +1,7 @@
 """Compare dry 18" B8, B10 and B20 crashes to other takes of each instrument."""
 import subprocess
 import sys
+from functools import lru_cache
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -56,39 +57,79 @@ def compare(references, pcm, label):
     return error
 
 
+@lru_cache(maxsize=None)
+def render(*args):
+    pcm = np.frombuffer(subprocess.check_output(['node', 'scripts/render-crash.mjs', *args]), '<f4')
+    assert np.isfinite(pcm).all() and .01 < np.max(abs(pcm)) < 1
+    return pcm
+
+
+def export_clips(prefix, reference, hybrid, neural):
+    # Independent take, identical band limit, duration and RMS within a trial.
+    frames = min(4*RATE, len(reference), len(hybrid), len(neural))
+    clips = np.stack([x[:frames] for x in (reference, hybrid, neural)])
+    clips[:, -RATE//4:] *= np.linspace(1, 0, RATE//4)
+    clips /= np.sqrt(np.mean(clips**2, axis=1, keepdims=True))
+    clips *= 0.82/np.max(abs(clips))
+    for name, audio in zip(('recording', 'hybrid', 'neural'), clips):
+        write(Path(f'public/audio/{prefix}{name}.wav'), RATE, np.rint(audio*32767).astype('<i2'))
+
+
 def check(archive, folder):
     alloy = folder.split('_')[0].lower()
     references = [load(archive, f'/{folder}/{i}.wav') for i in range(11, 16)]
-    pcm = np.frombuffer(subprocess.check_output(['node', 'scripts/render-crash.mjs', alloy]), '<f4')
+    pcm = render(alloy)
     error = compare(references,pcm,alloy)
     assert error < {'b20':210,'b10':460,'b8':65}[alloy], 'Crash calibration regression'
-    return references[0], pcm
+    neural = render(alloy, '--neural')
+    error = compare(references, neural, alloy+' neural')
+    assert error < {'b20':210,'b10':460,'b8':65}[alloy], 'Neural crash regression'
+    if '--export' in sys.argv:
+        export_clips('' if alloy=='b20' else alloy+'-', references[0], pcm, neural)
 
 
 with ZipFile(sys.argv[1]) as archive:
     check(archive, 'B8_new')
     check(archive, 'B10')
-    reference, pcm = check(archive, 'B20')
+    check(archive, 'B20')
+
+
+def kit(path, unseen):
+    # Unknown dimensions, mic mix and velocities. Use unmodified presets and
+    # report transfer errors separately from the same-instrument tests.
+    cases = [('Ride','ride','bow'), ('Ride Bell','ride','bell'), ('Open Hat','hihat','edge')]
+    cases.append(('Crash','crash','edge') if unseen else ('China','china','edge'))
+    forces = [('medium', '0.575')]
+    if unseen:
+        forces += [('soft','0.25'), ('hard','0.9')]
+    errors = []
+    with ZipFile(path) as archive:
+        for name, kind, zone in cases:
+            for force, velocity in forces:
+                take = load(archive, f' - {name} ({force}).wav')
+                ref = [np.pad(take, (0,max(0,2*RATE-len(take))))]
+                args = ('--instrument',kind,zone,velocity)
+                base, learned = render(*args), render(*args,'--neural')
+                row = [np.mean(abs(report([x])-report(ref))) for x in (base,learned)]
+                errors.append(row)
+                print(name, force, 'hybrid / neural Hz', np.round(row).astype(int))
+                if not unseen:
+                    compare(ref, base, name)
+                    compare(ref, learned, name+' neural')
+                    if '--export' in sys.argv:
+                        prefix = 'bell' if zone=='bell' else kind
+                        export_clips(prefix+'-', take, base, learned)
+    print(Path(path).name, 'unseen kit' if unseen else 'held-out dynamics',
+          'mean Hz hybrid / neural', np.mean(errors,axis=0).round(1))
+
 
 if '--drums' in sys.argv:
-    # Independent medium hits. Unknown dimensions and actual stick velocities:
-    # report discrepancies, do not treat these as matched physical specimens.
-    with ZipFile(sys.argv[sys.argv.index('--drums')+1]) as archive:
-        for name,kind,zone in [('Ride','ride','bow'),('Ride Bell','ride','bell'),
-                               ('China','china','edge'),('Open Hat','hihat','edge')]:
-            take = load(archive, f' - {name} (medium).wav')
-            model = np.frombuffer(subprocess.check_output(
-                ['node','scripts/render-crash.mjs','--instrument',kind,zone]),'<f4')
-            compare([np.pad(take,(0,max(0,2*RATE-len(take))))],model,name)
+    kit(sys.argv[sys.argv.index('--drums')+1], False)
+for i, arg in enumerate(sys.argv):
+    if arg == '--unseen':
+        kit(sys.argv[i+1], True)
 
 if '--export' in sys.argv:
-    # Independent take, identical band limit, duration and RMS for both clips.
-    clips = np.stack([reference[:4*RATE], pcm[:4*RATE]])
-    clips[:, -RATE//4:] *= np.linspace(1, 0, RATE//4)
-    clips /= np.sqrt(np.mean(clips**2, axis=1, keepdims=True))
-    clips *= 0.82/np.max(abs(clips))
-    for name, audio in zip(('recording', 'hybrid'), clips):
-        write(Path(f'public/audio/{name}.wav'), RATE, np.rint(audio*32767).astype('<i2'))
     comparison = np.frombuffer(subprocess.check_output(
         ['node', 'scripts/render-crash.mjs', '--compare']), '<f4')
     assert len(comparison) == 16*RATE and np.max(abs(comparison)) <= 1

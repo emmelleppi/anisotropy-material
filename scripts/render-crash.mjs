@@ -10,8 +10,11 @@ try {
   const { decodeResiduals, renderStrike, SAMPLE_RATE } = await vite.ssrLoadModule('/src/audio/synth.ts');
   const bank = decodeResiduals(readFileSync('public/audio/residuals.bin').buffer);
   if (!bank) throw new Error('Invalid audio bank');
-  const compare = process.argv[2] === '--compare';
-  const instrument = process.argv[2] === '--instrument';
+  const args = process.argv
+    .slice(2)
+    .filter((arg) => !['--neural', '--wash-only', '--dry-fit'].includes(arg));
+  const compare = args[0] === '--compare';
+  const instrument = args[0] === '--instrument';
   const configs = compare
     ? [
         { latheBottom: 'fine' },
@@ -21,15 +24,17 @@ try {
       ]
     : instrument
       ? [{}]
-      : [{ alloy: process.argv[2] ?? 'b20' }];
+      : [{ alloy: args[0] ?? 'b20' }];
   for (const patch of configs) {
-    const spec = { ...createSpec(instrument ? process.argv[3] : 'crash'), ...patch };
+    const spec = { ...createSpec(instrument ? args[1] : 'crash'), ...patch };
     const model = deriveAcoustics(spec, deriveShape(spec));
     const pcm = renderStrike(
       model,
       {
-        zone: instrument ? process.argv[4] : 'edge',
-        velocity: instrument ? 0.575 : 0.9,
+        zone: instrument ? args[2] : 'edge',
+        velocity: instrument ? Number(args[3] ?? 0.575) : 0.9,
+        neural: process.argv.includes('--neural') || process.argv.includes('--wash-only'),
+        skipResponse: process.argv.includes('--wash-only'),
         angle: compare ? 0.65 : 0,
         skipFit: process.argv.includes('--dry-fit'),
       },

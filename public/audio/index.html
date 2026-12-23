@@ -4,12 +4,13 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
-    <title>Prova di ascolto · Crash 18″ B20</title>
+    <title>Prova di ascolto · Hybrid e Neural</title>
     <style>
       * { box-sizing: border-box }
       body { margin: 0; background: #131412; color: #f7f5ef; font: 16px/1.5 system-ui,sans-serif }
       main { max-width: 33rem; margin: auto; padding: 10vh 24px 36px }
       h1 { font-size: clamp(2rem,8vw,3rem); margin: 8px 0; letter-spacing: -.05em; line-height: 1.1 }
+      select { color-scheme: dark; display: block; width: 100%; padding: 10px; background: #22231f; border: 1px solid #494a42; border-radius: 10px; font: inherit; margin-top: 6px }
       p { color: #c1c1b9 }
       small { text-transform: uppercase; letter-spacing: .14em; color: #e6bd84 }
       section, footer { display: flex; gap: 12px; margin: 28px 0 16px }
@@ -31,17 +32,30 @@
   <body>
     <main>
       <small>Prova di ascolto</small>
-      <h1>Crash 18″ B20</h1>
-      <p>Un colpo registrato in studio e uno generato dal configuratore. Quale dei due ti sembra più naturale?</p>
-      <p>Usa le cuffie. Ascolta l’attacco, poi come si apre e si spegne il suono. Ogni estratto dura quattro secondi.</p>
-      <section aria-label="Ascolta i due colpi">
+      <h1>Quale suona più vero?</h1>
+      <label>Piatto e punto d’impatto
+        <select id="instrument">
+          <option value="b20">Crash 18″ B20 · bordo</option>
+          <option value="b10">Crash 18″ B10 · bordo</option>
+          <option value="b8">Crash 18″ B8 · bordo</option>
+          <option value="ride">Ride · arco</option>
+          <option value="bell">Ride · campana</option>
+          <option value="hihat">Hi-hat aperto · bordo</option>
+          <option value="china">China · bordo</option>
+        </select>
+      </label>
+      <p>Una registrazione in studio e due versioni dello stesso colpo, generate con i motori Hybrid e Neural. Quale ti sembra più naturale?</p>
+      <p>Usa le cuffie. Ascolta l’attacco, poi come si apre e si spegne il suono. L’ordine cambia a ogni prova.</p>
+      <section aria-label="Ascolta i tre colpi">
         <button aria-pressed="false">A</button>
         <button aria-pressed="false">B</button>
+        <button aria-pressed="false">C</button>
       </section>
-      <button id="reveal">Rivela i due suoni</button>
+      <button id="reveal">Rivela i tre suoni</button>
       <p id="result" aria-live="polite"></p>
+      <a id="try" href="/?view=top&amp;sound=neural">Suona il piatto con Neural</a>
       <div id="surface">
-        <h2>Tornitura e finitura</h2>
+        <h2>Tornitura e finitura · Crash 18″ B20</h2>
         <p>Quattro colpi del configuratore sullo stesso punto del bordo, al 90% della forza. Ascolta soprattutto la coda di ciascun colpo.</p>
         <audio controls preload="none" src="surface.wav" aria-label="Confronto fra quattro lavorazioni"></audio>
         <p>Tornitura inferiore<br><b>0:00</b> Fine · <b>0:04</b> Wide</p>
@@ -54,9 +68,16 @@
       const reveal = document.querySelector('#reveal');
       const result = document.querySelector('#result');
       const player = new Audio();
+      const instrument = document.querySelector('#instrument');
+      const selected = new URLSearchParams(location.search).get('sample');
+      if ([...instrument.options].some(o=>o.value===selected)) instrument.value=selected;
       const surface = document.querySelector('#surface audio');
       let active;
-      let studio;
+      const clips = [
+        ['recording', 'Registrazione in studio'],
+        ['hybrid', 'Hybrid · modello fisico e campioni elaborati'],
+        ['neural', 'Neural · stesso modello fisico, con wash generato dalla rete'],
+      ];
       function stop() {
         player.pause();
         active?.setAttribute('aria-pressed','false');
@@ -64,11 +85,22 @@
       }
       function reset() {
         stop();
-        studio = Math.random() < 0.5 ? 0 : 1;
+        surface.pause();
+        const key=instrument.value;
+        const spec=key.startsWith('b') && key!=='bell' ? 'alloy='+key : 'type='+(key==='bell'?'ride':key);
+        document.querySelector('#try').href='/?view=top&sound=neural&'+spec;
+        for (let i=clips.length-1;i>0;i--) {
+          const j=Math.floor(Math.random()*(i+1));
+          [clips[i],clips[j]]=[clips[j],clips[i]];
+        }
         result.textContent = '';
-        reveal.textContent = 'Rivela i due suoni';
+        reveal.textContent = 'Rivela i tre suoni';
       }
       player.onended = stop;
+      instrument.onchange=()=>{
+        history.replaceState(null,'','?sample='+instrument.value);
+        reset();
+      };
       surface.onplay = stop;
       buttons.forEach((button, index) => {
         button.onclick = async () => {
@@ -78,7 +110,8 @@
           surface.pause();
           active = button;
           button.setAttribute('aria-pressed','true');
-          player.src = index === studio ? 'recording.wav' : 'hybrid.wav';
+          const prefix=instrument.value==='b20'?'':instrument.value+'-';
+          player.src = prefix+clips[index][0]+'.wav';
           try { await player.play(); }
           catch (error) {
             if (error.name === 'AbortError') return;
@@ -89,7 +122,9 @@
       });
       reveal.onclick = () => {
         if (reveal.textContent === 'Rimescola') return reset();
-        result.textContent = `${'AB'[studio]}: registrazione in studio. ${'BA'[studio]}: simulazione ibrida, con una diversa registrazione dello stesso piatto e vibrazioni calcolate. Entrambi gli estratti hanno lo stesso livello RMS.`;
+        result.replaceChildren();
+        clips.forEach(([,label],i)=>result.append(`${'ABC'[i]}: ${label}.`,document.createElement('br')));
+        result.append('I due motori usano altre riprese per l’attacco e la componente tonale. I tre estratti hanno lo stesso livello RMS.');
         reveal.textContent = 'Rimescola';
       };
       reset();
