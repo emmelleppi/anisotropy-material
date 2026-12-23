@@ -1,6 +1,6 @@
 import type { LoadedGltfAsset } from '@backends/three-webgpu/GltfLoader';
 import type { ThreeWebGPUBackend } from '@backends/three-webgpu/ThreeWebGPUBackend';
-import type { SoundEngine } from '@configurator/acousticMatch';
+import { DEFAULT_SOUND, type SoundEngine } from '@configurator/acousticMatch';
 import { deriveAcoustics, type StrikeZone } from '@configurator/acoustics';
 import type { ConfiguratorStore } from '@configurator/ConfiguratorStore';
 import {
@@ -13,11 +13,11 @@ import {
 import {
   ALLOYS,
   BELL_SHAPES,
-  CYMBAL_TYPES,
   FINISHES,
   HAMMER_PATTERNS,
   LATHE_COVERAGES,
   LATHE_STYLES,
+  SELECTABLE_TYPES,
   WEIGHT_CLASSES,
 } from '@configurator/catalog';
 import { generateHammerBlows, type HammerBlows, hammerDepthOf } from '@configurator/hammering';
@@ -29,10 +29,11 @@ import * as THREE from 'three/webgpu';
 import { CymbalVoice } from '../audio/CymbalVoice';
 import { type Backdrop, createBackdrop } from './cymbal/backdrop';
 import { createStudioFloor, type StudioFloor } from './cymbal/floor';
-import { createCymbalGeometry } from './cymbal/geometry';
+import { CymbalMesh, createCymbalGeometry } from './cymbal/geometry';
 import { HammerBake } from './cymbal/hammerBake';
 import { type CymbalMaterial, createCymbalMaterial } from './cymbal/material';
 import { type CymbalMount, createCymbalMount } from './cymbal/mount';
+import { StrikeMotion } from './cymbal/strikeMotion';
 import { SCENE_CONFIG } from './sceneConfig';
 
 /** Data maps from `pnpm bake:maps`, `pnpm bake:felt` and `pnpm bake:prints`. */
@@ -79,18 +80,15 @@ export class CymbalScene implements SceneController {
 
   private voice: CymbalVoice | null = null;
   strikeVelocity: number = SCENE_CONFIG.strike.velocity;
-  private soundEngine: SoundEngine = 'hybrid';
+  private soundEngine: SoundEngine = DEFAULT_SOUND;
   private readonly pickTargets: THREE.Object3D[] = [];
   private unsubscribeClick: (() => void) | null = null;
-  /** Sway after a strike: tilt axis in the horizontal plane, peak angle and time since the hit */
-  private readonly swayAxis = new THREE.Vector3(1, 0, 0);
+  private readonly motion = new StrikeMotion();
   private backdrop: Backdrop | null = null;
   private readonly surfaceMaps: THREE.Texture[] = [];
   private frameShiftX = 0;
   private frameShiftY = 0;
   private currentView = 'hero';
-  private swayAngle = 0;
-  private swayTime = Number.POSITIVE_INFINITY;
 
   constructor(engine: Engine, backend: ThreeWebGPUBackend, store: ConfiguratorStore) {
     this.engine = engine;
@@ -211,7 +209,7 @@ export class CymbalScene implements SceneController {
     this.applySurface();
     this.bakeHammering();
 
-    this.mesh = new THREE.Mesh(this.buildGeometry(), this.surface.material);
+    this.mesh = new CymbalMesh(this.buildGeometry(), this.surface.material, this.motion.bend);
     this.root.add(this.mesh);
     this.pickTargets.push(this.mesh);
 
@@ -255,6 +253,7 @@ export class CymbalScene implements SceneController {
   private handleChange(spec: CymbalSpec, previous: CymbalSpec): void {
     const shapeChanged = fieldsDiffer(spec, previous, SHAPE_FIELDS);
     if (shapeChanged || spec.alloy !== previous.alloy) {
+      this.motion.clear();
       const previousRadius = this.shape.radius;
       this.shape = deriveShape(spec);
       if (this.currentView !== 'stand' && this.shape.radius !== previousRadius) {
@@ -326,32 +325,23 @@ export class CymbalScene implements SceneController {
       r < this.shape.bellRadius ? 'bell' : r > this.shape.radius * strike.edgeStart ? 'edge' : 'bow';
     // The face normal is in mesh space, even when the cymbal is tilted.
     const underside = (hit.face?.normal.y ?? 1) < 0;
-    this.voice?.strike(
-      zone,
-      this.strikeVelocity,
-      r / this.shape.radius,
-      Math.atan2(_local.z, _local.x),
-      underside
-    );
-
-    // The struck point dips: tilt around the horizontal axis perpendicular to it
-    if (r > 1e-4) {
-      _axis.set(_local.z / r, 0, -_local.x / r);
-      this.swayAxis.copy(_axis);
-      this.swayAngle = strike.swayAngle * this.strikeVelocity * (r / this.shape.radius);
-      this.swayTime = 0;
+    const angle = Math.atan2(_local.z, _local.x);
+    this.voice?.strike(zone, this.strikeVelocity, r / this.shape.radius, angle, underside);
+    if (!this.engine.motion.prefersReducedMotion) {
+      this.motion.hit(this.shape, r, angle, this.strikeVelocity, underside);
     }
   }
 
-  private updateSway(dt: number): void {
-    const { swayDecay, swayFrequency } = SCENE_CONFIG.strike;
-    if (this.swayTime > swayDecay * 8) return;
-    this.swayTime += dt;
-    const angle =
-      this.swayAngle *
-      Math.exp(-this.swayTime / swayDecay) *
-      Math.sin(this.swayTime * swayFrequency * Math.PI * 2);
-    this.root.quaternion.setFromAxisAngle(this.swayAxis, angle);
+  private updateMotion(dt: number): void {
+    if (this.engine.motion.prefersReducedMotion) this.motion.clear();
+    else this.motion.advance(dt);
+    this.surface?.setBend(this.motion.bend);
+    const { x, z } = this.motion.tilt;
+    const angle = Math.hypot(x, z);
+    if (angle > 1e-7) {
+      _axis.set(z / angle, 0, -x / angle);
+      this.root.quaternion.setFromAxisAngle(_axis, Math.min(angle, 1.6 * SCENE_CONFIG.strike.swayAngle));
+    } else this.root.quaternion.identity();
   }
 
   private setupCamera(): void {
@@ -479,7 +469,7 @@ export class CymbalScene implements SceneController {
     };
     const slider = { min: 0, max: 1, step: 0.01 };
 
-    bind(shapeFolder, 'type', { label: 'Type', options: listOptions(CYMBAL_TYPES) });
+    bind(shapeFolder, 'type', { label: 'Type', options: listOptions(SELECTABLE_TYPES) });
     bind(shapeFolder, 'diameter', { label: 'Diameter (in)', min: 6, max: 24, step: 1 });
     bind(shapeFolder, 'weight', { label: 'Weight', options: listOptions(WEIGHT_CLASSES) });
     bind(shapeFolder, 'bellShape', { label: 'Bell', options: listOptions(BELL_SHAPES) });
@@ -546,7 +536,7 @@ export class CymbalScene implements SceneController {
 
   update(ctx: FrameContext): void {
     if (this.hammerDirty) this.bakeHammering();
-    this.updateSway(ctx.dt);
+    this.updateMotion(ctx.dt);
     this.backend.cameraRig.update(ctx.dt, this.engine.input);
   }
 

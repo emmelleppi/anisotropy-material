@@ -1,6 +1,6 @@
 import './styles/main.css';
 import { ThreeWebGPUBackend } from '@backends/three-webgpu/ThreeWebGPUBackend';
-import { soundEngine } from '@configurator/acousticMatch';
+import { DEFAULT_SOUND, soundEngine } from '@configurator/acousticMatch';
 import { ConfiguratorStore } from '@configurator/ConfiguratorStore';
 import { specFromQuery, specToQuery } from '@configurator/urlState';
 import { Engine } from '@core/Engine';
@@ -54,7 +54,7 @@ async function bootstrap(): Promise<void> {
       onSound: (mode) => {
         scene.setSoundEngine(mode);
         const url = new URL(location.href);
-        if (mode !== 'hybrid') url.searchParams.set('sound', mode);
+        if (mode !== DEFAULT_SOUND) url.searchParams.set('sound', mode);
         else url.searchParams.delete('sound');
         history.replaceState(null, '', url);
       },

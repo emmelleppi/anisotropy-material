@@ -1,5 +1,5 @@
 import type { AudioManager, PlayingSound } from '@audio/AudioManager';
-import type { SoundEngine } from '@configurator/acousticMatch';
+import { DEFAULT_SOUND, type SoundEngine } from '@configurator/acousticMatch';
 import type { AcousticModel, StrikeZone } from '@configurator/acoustics';
 import { fixedContact, type RenderRequest, renderRequest } from './comparison';
 import { decodeResiduals, SAMPLE_RATE, StrikeMemory } from './synth';
@@ -29,7 +29,7 @@ export class CymbalVoice {
   private ringing = 0;
   private memory: StrikeMemory | null = null;
   private comparing = false;
-  private engine: SoundEngine = 'hybrid';
+  private engine: SoundEngine = DEFAULT_SOUND;
   private take = 0;
   private readonly voices: PlayingSound[] = [];
   private waitingHit: { samples: Float32Array; asked: number } | null = null;

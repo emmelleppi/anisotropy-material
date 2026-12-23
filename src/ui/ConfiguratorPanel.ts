@@ -13,6 +13,7 @@ import {
   INCH,
   LATHE_COVERAGES,
   LATHE_STYLES,
+  SELECTABLE_TYPES,
   WEIGHT_CLASSES,
 } from '@configurator/catalog';
 import { deriveShape } from '@configurator/profile';
@@ -109,7 +110,7 @@ export class ConfiguratorPanel {
 
     body.append(
       this.section('Type & size', true, [
-        this.choice('type', 'Type', CYMBAL_TYPES),
+        this.choice('type', 'Type', SELECTABLE_TYPES),
         this.diameter(),
         this.select('weight', 'Weight', WEIGHT_CLASSES),
       ]),
@@ -254,10 +255,10 @@ export class ConfiguratorPanel {
   }
 
   /** A short list shown as a row of buttons. */
-  private choice<K extends KeysOf<string>>(
+  private choice<K extends KeysOf<string>, V extends CymbalSpec[K] & string>(
     key: K,
     label: string,
-    options: Labels<CymbalSpec[K] & string>
+    options: Labels<V>
   ): HTMLElement {
     const group = el('fieldset', 'panel__choice');
     group.append(el('legend', '', label));
@@ -349,13 +350,13 @@ export class ConfiguratorPanel {
 
   private soundControls(options: ConfiguratorPanelOptions): HTMLElement[] {
     let saved: CymbalSpec | undefined;
-    let savedEngine: SoundEngine = 'hybrid';
+    let savedEngine: SoundEngine = options.sound;
     const engine = el('select');
     const names = {
+      predictive: 'Predictive · beta',
       hybrid: 'Hybrid',
       neural: 'Neural · beta',
       matched: 'Neural · match',
-      predictive: 'Predictive · beta',
     };
     for (const [key, label] of Object.entries(names)) engine.append(new Option(label, key));
     engine.value = options.sound;

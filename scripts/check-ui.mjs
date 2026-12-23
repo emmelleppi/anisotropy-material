@@ -107,6 +107,16 @@ try {
     );
 
   const initial = await state();
+  assert.deepEqual(
+    await browser.evaluate(() =>
+      Array.from(document.querySelectorAll('.panel__choice input'), (c) => c.value)
+    ),
+    ['splash', 'crash', 'ride', 'china']
+  );
+  assert.equal(
+    await browser.evaluate(() => document.querySelector('option[value="predictive"]').selected),
+    true
+  );
   assert.equal(initial.open, 'true', 'The panel should start open on a wide screen');
   assert.equal(initial.unlabelled, 0, 'Every control needs a label');
   const compare = (label) =>
@@ -169,15 +179,21 @@ try {
   await compare('Stop');
   await set('Impact radius', 'bow');
   assert.notEqual((await listen('Play A'))[0], a);
+  await set('Impact radius', 'edge');
   await compare('Replace A');
   assert.deepEqual(await listen('Play A'), await listen('Play B'));
   await set('Sound engine', 'neural');
   assert.ok((await state()).search.includes('sound=neural'));
-  const [hybrid] = await listen('Play A');
+  const [savedPrediction] = await listen('Play A');
   const [neural] = await listen('Play B');
-  assert.ok(hybrid > 0 && neural > 0 && hybrid !== neural, 'Engine selection must be saved with A');
-  assert.deepEqual(await listen('Play A'), [hybrid]);
+  assert.ok(
+    savedPrediction > 0 && neural > 0 && savedPrediction !== neural,
+    'Engine selection must be saved with A'
+  );
+  assert.deepEqual(await listen('Play A'), [savedPrediction]);
   await set('Sound engine', 'hybrid');
+  assert.ok((await state()).search.includes('sound=hybrid'));
+  await set('Sound engine', 'predictive');
   assert.ok(!(await state()).search.includes('sound='));
   assert.deepEqual(await listen('Play A'), await listen('Play B'));
   await compare('Loop A/B');
@@ -260,7 +276,7 @@ try {
   await set('Build preset', '158833');
   const build = await state();
   assert.match(build.summary, /18″ Crash · 1349 g/);
-  assert.match(build.search, /sound=predictive/);
+  assert.ok(!build.search.includes('sound='));
   await browser.open(`${serverUrl(server)}${build.search}`);
   await browser.waitReady();
   assert.equal(

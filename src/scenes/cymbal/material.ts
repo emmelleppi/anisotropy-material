@@ -1,7 +1,10 @@
 import type { FloatNode, Vec2Node, Vec3Node } from '@backends/three-webgpu/tsl/commonNodes';
+import { animatedPositionNode } from '@backends/three-webgpu/tsl/motionNodes';
+import { HOLE_RADIUS } from '@configurator/catalog';
 import type { FaceSurface, SurfaceParams } from '@configurator/surface';
 import {
   abs,
+  attribute,
   cameraPosition,
   clamp,
   cross,
@@ -21,6 +24,7 @@ import {
   modelWorldMatrix,
   normalize,
   normalLocal,
+  positionGeometry,
   positionLocal,
   positionWorld,
   reflect,
@@ -31,6 +35,7 @@ import {
   texture,
   uniform,
   uv,
+  varying,
   vec2,
   vec3,
   vec4,
@@ -69,6 +74,7 @@ export interface CymbalMaterial {
   setSurface(surface: SurfaceParams, seed: number): void;
   /** `radius` and `bellRadius` in metres, `hammerDepth` in metres at relative depth 1 */
   setDimensions(radius: number, bellRadius: number, hammerDepth: number): void;
+  setBend(bend: Float32Array): void;
   /**
    * `studioGain` scales every light; `hammerRelief` exaggerates hammer-mark slopes (1 = physical);
    * `tonalBands` is the contrast between neighbouring rings of the lathing (0 = even);
@@ -150,14 +156,37 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
   const texel = options.hammerTexel * 1.5;
 
   const material = new THREE.MeshBasicNodeMaterial();
+  const bend = uniform(new THREE.Vector4(0, 0, 0, 0));
+  const previousBend = uniform(new THREE.Vector4(0, 0, 0, 0));
+  const basis = attribute('bendBasis', 'vec4');
+  const height = dot(basis, bend);
+  material.positionNode = animatedPositionNode(
+    positionGeometry.add(vec3(0, height, 0)),
+    positionGeometry.add(vec3(0, dot(basis, previousBend), 0))
+  );
+
+  // Differentiate q² (a cos mθ + b sin mθ) in polar coordinates at each
+  // vertex. The inverse-transpose shear also works on the rounded rim.
+  const slope = varying(
+    Fn(() => {
+      const r = length(positionGeometry.xz).max(1e-5).toVar();
+      const radial = positionGeometry.xz.div(r).toVar();
+      const span = r.sub(max(uDimensions.y, HOLE_RADIUS)).max(1e-5);
+      const radialSlope = height.mul(2).div(span);
+      const angularSlope = dot(basis.yxwz.mul(vec4(-2, 2, -3, 3)), bend).div(r);
+      return radial.mul(radialSlope).add(vec2(radial.y.negate(), radial.x).mul(angularSlope));
+    })()
+  );
 
   material.colorNode = Fn(() => {
     const p = positionLocal;
-    const geoN = normalize(normalLocal).toVar();
+    const geoN = normalize(normalLocal.sub(vec3(slope.x, 0, slope.y).mul(normalLocal.y))).toVar();
     const radius = uDimensions.x;
     const r = max(length(p.xz), float(1e-5)).toVar();
     // Direction of the grooves (around the axis) and across them (along the profile)
-    const around = vec3(p.z.negate(), 0.0, p.x).div(r).toVar();
+    const around = vec3(p.z.negate(), p.x.mul(slope.y).sub(p.z.mul(slope.x)), p.x)
+      .div(r)
+      .toVar();
     const across = cross(around, geoN).toVar();
 
     const isTop = step(0.0, geoN.y);
@@ -432,6 +461,10 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
 
   return {
     material,
+    setBend(values) {
+      previousBend.value.copy(bend.value);
+      bend.value.fromArray(values);
+    },
     setSurface(surface, seed) {
       // Reproducible handling for shared links; consecutive blanks differ by the golden angle.
       const angle = (seed - 1) * Math.PI * (3 - Math.sqrt(5));

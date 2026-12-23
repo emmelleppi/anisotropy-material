@@ -10,7 +10,9 @@ Viste di dettaglio: [bordo e impronte](https://cymbals.emmelleppi.me/?view=edge)
 
 ## Suono
 
-Tocca il piatto in [vista dall'alto](https://cymbals.emmelleppi.me/?view=top) e varia **Strike strength** nel pannello. Raggio, angolo, forza e colpi precedenti modificano la risposta. **Sound engine** sceglie fra Hybrid (predefinito) e [Neural · beta](https://cymbals.emmelleppi.me/?view=top&sound=neural). Entrambi combinano vibrazioni calcolate e registrazioni elaborate. Neural genera la componente rumorosa del piatto e regola attacco e decadimento con due reti eseguite nel browser. [Ascolto alla cieca: registrazione, Hybrid e Neural](https://cymbals.emmelleppi.me/audio/?sample=bell) · [Fonti e licenze](public/audio/credits.txt) · [Metodo e limiti](docs/PROJECT_SPEC.md#fase-5--suono).
+Tocca il bordo del [Crash leggero da 22″](https://cymbals.emmelleppi.me/?size=22&grams=2012) e varia **Strike strength**. Il piatto oscilla sull'asta e si flette di più se è grande e sottile. Con la riduzione del movimento attiva resta fermo e continua a suonare.
+
+**Sound engine** parte da **Predictive · beta**, che stima la risposta dalla costruzione e usa Neural per le configurazioni fuori copertura. Restano disponibili [Hybrid](https://cymbals.emmelleppi.me/?sound=hybrid), [Neural · beta](https://cymbals.emmelleppi.me/?sound=neural) e [Neural · match](https://cymbals.emmelleppi.me/?sound=matched). [Ascolto alla cieca: registrazione, Hybrid e Neural](https://cymbals.emmelleppi.me/audio/?sample=bell) · [Fonti e licenze](public/audio/credits.txt) · [Metodo e limiti](docs/PROJECT_SPEC.md#fase-5--suono).
 
 **Compare sounds · A/B**: premi **Save A**, cambia motore o un parametro del piatto e ascolta con **Play A** e **Play B**. **Loop A/B** alterna i piatti ogni tre secondi. Scegli il raggio d'impatto e la forza comuni. **Match loudness** attenua il suono più forte in base all'energia ponderata K dei primi tre secondi. A conserva piatto e motore fino a **Replace A** o al ricaricamento della pagina, B segue il configuratore. Una modifica, un tocco sul piatto o la chiusura del pannello interrompono il ciclo.
 

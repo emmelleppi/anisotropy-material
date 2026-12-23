@@ -5,8 +5,9 @@ import { specFromQuery } from './urlState';
 import zildjian from './zildjianEQ.json';
 
 export type SoundEngine = 'hybrid' | 'neural' | 'matched' | 'predictive';
+export const DEFAULT_SOUND: SoundEngine = 'predictive';
 export function soundEngine(value: string | null): SoundEngine {
-  return value === 'matched' || value === 'neural' || value === 'predictive' ? value : 'hybrid';
+  return value === 'matched' || value === 'neural' || value === 'hybrid' ? value : DEFAULT_SOUND;
 }
 
 export interface ResponseCurve {

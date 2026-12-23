@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
+import { Vector3 } from 'three/webgpu';
 import { createServer } from 'vite';
 
 let vite;
@@ -10,6 +11,8 @@ let url;
 let ConfiguratorStore;
 let hammering;
 let surface;
+let motion;
+let geometry;
 
 before(async () => {
   vite = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' });
@@ -19,10 +22,82 @@ before(async () => {
   url = await vite.ssrLoadModule('/src/configurator/urlState.ts');
   hammering = await vite.ssrLoadModule('/src/configurator/hammering.ts');
   surface = await vite.ssrLoadModule('/src/configurator/surface.ts');
+  motion = await vite.ssrLoadModule('/src/scenes/cymbal/strikeMotion.ts');
+  geometry = await vite.ssrLoadModule('/src/scenes/cymbal/geometry.ts');
   ({ ConfiguratorStore } = await vite.ssrLoadModule('/src/configurator/ConfiguratorStore.ts'));
 });
 
 after(() => vite?.close());
+
+describe('strike motion', () => {
+  const shape = (diameter, weight) => profile.deriveShape(specs.normalizeSpec({ diameter, weight }));
+  const strike = (plate, radius = 1, force = 1, underside = false, angle = 0) => {
+    const state = new motion.StrikeMotion();
+    state.hit(plate, plate.radius * radius, angle, force, underside);
+    return state;
+  };
+  const peak = (state) => {
+    let dip = 0;
+    for (let i = 0; i < 30; i++) {
+      state.advance(1 / 240);
+      dip = Math.max(dip, -state.bend[0] - state.bend[2]);
+    }
+    return dip;
+  };
+
+  it('flexes more with free span, thinner metal, strike strength and distance from the bell', () => {
+    const thin = shape(22, 'extraLight');
+    const rim = peak(strike(thin));
+    assert.ok(rim > 0.01);
+    assert.ok(rim > 2 * peak(strike(shape(22, 'heavy'))));
+    assert.ok(rim > 2 * peak(strike(shape(14, 'extraLight'))));
+    assert.ok(rim > 3 * peak(strike(thin, 0.55)));
+    assert.equal(peak(strike(thin, 0.1)), 0);
+    assert.equal(peak(strike(thin, 1, 0.5)), rim / 2);
+  });
+
+  it('tracks the bent surface for picking, including the underside and the fixed bell', () => {
+    const plate = shape(22, 'extraLight');
+    const state = strike(plate, 1, 1, false, Math.PI / 2);
+    const reverse = strike(plate, 1, 1, true, Math.PI / 2);
+    state.advance(0.05);
+    reverse.advance(0.05);
+    const g = geometry.createCymbalGeometry(plate, { radialSamples: 32, angularSegments: 16 });
+    const mesh = new geometry.CymbalMesh(g, null, state.bend);
+    const point = new Vector3();
+    const rows = g.attributes.position.count / 17;
+    const offset = (column, row) => {
+      const i = column * rows + row;
+      return mesh.getVertexPosition(i, point).y - g.attributes.position.getY(i);
+    };
+    assert.ok(offset(4, 32) < -0.01);
+    assert.ok(offset(0, 32) > 0);
+    assert.equal(offset(4, 1), 0);
+    assert.ok(Math.abs(offset(0, 32) - offset(16, 32)) < 1e-8);
+    for (let i = 0; i < 4; i++) assert.ok(state.bend[i] === -reverse.bend[i]);
+    g.dispose();
+  });
+
+  it('combines impulses continuously, stays bounded and settles independently of frame rate', () => {
+    const plate = shape(22, 'extraLight');
+    const a = strike(plate);
+    const b = strike(plate);
+    for (let i = 0; i < 6; i++) a.advance(1 / 120);
+    b.advance(0.05);
+    assert.deepEqual(a.bend, b.bend);
+    for (let i = 0; i < 80; i++) {
+      const previous = a.bend.slice();
+      a.hit(plate, plate.radius, i / 4, 1, false);
+      assert.deepEqual(a.bend, previous);
+      a.advance(1 / 60);
+      const [x, y, z, w] = a.bend;
+      assert.ok(Math.hypot(x, y) + Math.hypot(z, w) <= motion.MAX_BEND_RATIO * plate.radius + 1e-8);
+    }
+    for (let i = 0; i < 660; i++) a.advance(1 / 60);
+    assert.deepEqual(a.bend, new Float32Array(4));
+    assert.equal(Math.hypot(a.tilt.x, a.tilt.z), 0);
+  });
+});
 
 /** Every type at its smallest, default and largest diameter, in every weight class. */
 function* allSpecs() {

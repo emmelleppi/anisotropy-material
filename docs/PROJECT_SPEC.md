@@ -61,7 +61,7 @@ Unità reali (metri, grammi), così pesi e spessori sono verificabili.
 
 | Parametro | Range | Note |
 |---|---|---|
-| Tipo | splash, hi-hat, crash, ride, china | fissa default e limiti degli altri parametri |
+| Tipo | splash, crash, ride, china | hi-hat nascosto nei selettori; i link `?type=hihat` restano utilizzabili |
 | Diametro | splash 6–12", hi-hat 13–15", crash 14–22", ride 18–24", china 12–22" | |
 | Classe di peso | 7 classi, da extra light a extra heavy | 20": 1570 g → oltre 2892 g; scala con r² |
 | Campana | diametro 10–14 cm su ride, altezza 1,1–1,7 cm; forma (tonda, piatta, a cono per china); assente (flat ride) | giunzione campana-arco da spigolo netto a raccordo morbido |
@@ -161,6 +161,7 @@ Ha sostituito tutte le texture ereditate. Come è realizzato:
 - `hammerResponse.ts` proietta posizione, area, profondità e forma delle impronte su 64 anelli e sulle armoniche angolari di ordine doppio. La partecipazione di ogni modo determina orientamento, separazione delle frequenze e smorzamento. La pendenza delle impronte stima la dispersione. Al contatto si valuta la profondità locale con lo stesso profilo ellittico del materiale. L'incrudimento e le tensioni residue sono stimati dalle impronte; il modello non risolve la deformazione plastica.
 - `acousticSurface.ts` approssima la flessibilità su 64 anelli in base a spessore, passo e pendenza dei solchi su entrambi i lati. La risposta locale all'attacco dipende dalla faccia colpita e dalla copertura della tornitura. Brillantezza e smorzamento agiscono anche sulle registrazioni. I coefficienti per torniture e finiture sono stime: mancano registrazioni dello stesso piatto prima e dopo queste lavorazioni. Rami superiori, parziali della campana, tensioni interne e difetti sono approssimati o esclusi.
 - `Strike strength` (10–100%) regola intensità e oscillazione. `CymbalScene` trasmette raggio, angolo e faccia. `StrikeMemory` evolve le ampiezze complesse smorzate fra i colpi e stima la velocità locale per modificare l'eccitazione e il glissando iniziale. Il trasferimento non lineare fra tre bande dipende dalla forza, dal punto e dall'energia accumulata. La risposta di un rullo è una sovrapposizione con accoppiamento stimato a ogni impatto. L'oscillazione 3D segue il clock dell'engine.
+- `strikeMotion.ts` somma all'inclinazione sull'asta due modi di flessione smorzati, con due e tre diametri nodali. Il bordo risponde alla distanza dalla campana, agli spessori calcolati dalla massa, alla forza e alla direzione del colpo. La deformazione e la sua pendenza si annullano alla campana. Il vertice TSL e il raycast usano la stessa base; le normali seguono la flessione e la TRAA riceve anche la posa precedente. Le ampiezze e le frequenze visive sono stime. `prefers-reduced-motion` disattiva entrambe le oscillazioni lasciando l'audio attivo.
 - `public/audio/residuals.bin` (CYM2, 1.969.764 byte) contiene 13 analisi mono a 24 kHz, compresse logaritmicamente a 8 bit: 60 ms di attacco, 5 s di componente tonale separata con maschera STFT e 470 fotogrammi di 64 bande per il wash. Il Worker ricostruisce il wash con fasi pseudocasuali e IFFT sovrapposte, corregge le frequenze secondo quattro gruppi di modi e regola apertura e decadimento delle bande. La componente tonale viene ricampionata separatamente. Se i dati mancano o hanno una versione errata resta la sintesi modale. Un colpo in elaborazione, uno in attesa, massimo quattro voci. `pnpm check:strike` verifica il master al primo tocco e dopo una sospensione.
 
 ### Taratura e ascolto
@@ -175,7 +176,7 @@ Ha sostituito tutte le texture ereditate. Come è realizzato:
 
 ### Neural · beta
 
-- Motore opzionale `?sound=neural`, selezionabile in **Sound engine**. **Save A** memorizza anche il motore. Hybrid rimane predefinito. In assenza della banca entrambi ripiegano sulla sintesi modale. La scena e la pipeline grafica restano invariate.
+- Motore opzionale `?sound=neural`, selezionabile in **Sound engine**. **Save A** memorizza anche il motore. In assenza della banca resta la sintesi modale.
 - `pnpm train:audio` usa PyTorch offline su CPU (ambiente di riferimento: Python 3.12, torch 2.8.0, NumPy 2.2.4, SciPy 1.15.2). Dati: 30 colpi dei tre Crash, aggregati per esemplare, e 10 colpi di Big Rusty, piano e forte. Le interpolazioni sintetiche fra spettri in potenza aumentano le combinazioni di contatto, dinamica e lega. Non forniscono nuove misure di lavorazioni.
 - `washNet.json` (17→48→48→64) genera 470 spettri da 64 bande a partire da 13 pesi di articolazione normalizzati in potenza e quattro coordinate temporali. L'addestramento minimizza l'errore sulle ampiezze logaritmiche e sulla potenza complessiva a ogni istante. Il DSP applica i rapporti di frequenza del FEM, l'apertura dipendente dall'energia e il decadimento, poi ricostruisce il segnale con fasi deterministiche e IFFT. Il FEM opera a valle della rete: mancano misure geometriche sufficienti per apprenderne le relazioni dai file audio.
 - `responseNet.json` (17→24→24→3) apprende i guadagni di tre bande complementari a 500 e 2200 Hz. Si ottimizzano centroide ed energie delle bande sul segnale sintetizzato, includendo i termini incrociati di fase fra i filtri. I guadagni sono limitati a ±8 dB e tornano a zero dB entro 2,45 s. Il Crash trasposto usato per lo Splash è escluso da questa correzione. Le due reti hanno 7.459 parametri in totale, pesi quantizzati a 8 bit per riga, inferenza TypeScript nel Worker. L'attacco e la componente tonale usano ancora la banca CYM2.
@@ -197,7 +198,7 @@ Ha sostituito tutte le texture ereditate. Come è realizzato:
 
 Lo scarto misura i livelli relativi al massimo di ciascun segnale, con soglia −50 dB. STFT a 24 kHz, finestra Hann di 20 ms, passo 10 ms. Bande delimitate da 100, 250, 500, 1.000, 2.000, 4.000, 6.000 e 10.000 Hz; intervalli fra 0, 60, 200, 500, 1.000, 1.800 e 2.500 ms. Si minimizza lo scarto quadratico rispetto alle mediane per dinamica. Media dei sette scarti RMS sulle riprese pari: 14,10 dB con le specifiche di base, 12,70 dB dopo la ricerca, 4,52 dB con l'EQ. [Misure per dinamica](../public/audio/paiste/matches.json). I valori comprendono differenze di microfono, ambiente e gesto. Nessuna inferenza causale sulla singola lavorazione o verifica su esemplari nuovi.
 
-**Neural · match** (`?sound=matched`) applica al segnale Neural la differenza residua in dB, limitata a ±18 dB e interpolata per tempo, frequenza e forza. Sul China si dispone solo di FF. Per i quattro Paiste la correzione si attenua verso il centro. `strength` memorizza la forza percentuale, intera fra 10 e 100. Hybrid resta predefinito.
+**Neural · match** (`?sound=matched`) applica al segnale Neural la differenza residua in dB, limitata a ±18 dB e interpolata per tempo, frequenza e forza. Sul China si dispone solo di FF. Per i quattro Paiste la correzione si attenua verso il centro. `strength` memorizza la forza percentuale, intera fra 10 e 100.
 
 ### Calibrazione Zildjian
 
@@ -221,7 +222,7 @@ Il guadagno principale viene dall'EQ. La misura riguarda l'inviluppo spettrale n
 
 ### Predictive · beta — suono di una costruzione nuova
 
-`?sound=predictive` attiva un modello sperimentale nel Worker. Hybrid resta il default e `Neural · match` conserva i 97 preset. In **Build preset** ci sono 80 costruzioni Zildjian B20: 43 Crash, 27 Ride e 10 Splash. La selezione imposta anche **Mass** in grammi; `grams` nell'URL sostituisce la massa nominale nel calcolo degli spessori e aggiorna la classe più vicina. Modificare peso, diametro o tipo ripristina la massa della classe. L'intervallo ammesso equivale a 900–3.800 g a 20″, scalato con l'area.
+Il modello sperimentale nel Worker è predefinito sia senza `sound` sia con `?sound=predictive`. Hybrid si seleziona con `?sound=hybrid` e `Neural · match` conserva i 97 preset. In **Build preset** ci sono 80 costruzioni Zildjian B20: 43 Crash, 27 Ride e 10 Splash. La selezione imposta anche **Mass** in grammi; `grams` nell'URL sostituisce la massa nominale nel calcolo degli spessori e aggiorna la classe più vicina. Modificare peso, diametro o tipo ripristina la massa della classe. L'intervallo ammesso equivale a 900–3.800 g a 20″, scalato con l'area.
 
 **Fonti e incertezza.** `scripts/assets/zildjianBuilds.json` si unisce a `zildjianLevels.json` per articolo Thomann. I campi mancanti o `null` indicano dati assenti o scartati. Le immagini originali restano fuori dal repository.
 

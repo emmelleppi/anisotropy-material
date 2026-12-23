@@ -34,7 +34,7 @@ try {
     Worker.prototype.postMessage = function (message, ...args) {
       if (message?.strike) {
         window.__underside = message.strike.underside;
-        window.__neural = message.strike.engine === 'neural';
+        window.__engine = message.strike.engine;
       }
       return post.call(this, message, ...args);
     };
@@ -113,7 +113,7 @@ try {
     return result[0];
   };
   await tap(cx + 100, cy);
-  assert.equal(await browser.evaluate(() => window.__neural), Boolean(sound));
+  assert.equal(await browser.evaluate(() => window.__engine), sound ? 'neural' : 'predictive');
   assert.equal(await browser.evaluate(() => window.__underside), false);
   await browser.evaluate(() => window.__meter.context.suspend());
   await tap(cx + 100, cy);

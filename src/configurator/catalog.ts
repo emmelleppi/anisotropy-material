@@ -168,6 +168,10 @@ export const CYMBAL_TYPES: Record<CymbalType, CymbalTypeInfo> = {
   },
 };
 
+/** Keep legacy hi-hat links playable until the paired instrument is ready. */
+const { hihat: _hihat, ...selectableTypes } = CYMBAL_TYPES;
+export const SELECTABLE_TYPES = selectableTypes;
+
 export const BELL_SHAPES: Record<BellShape, string> = {
   round: 'Round',
   flat: 'Flat top',

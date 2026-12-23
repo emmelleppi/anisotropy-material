@@ -44,7 +44,7 @@ try {
   browser = await launchBrowser({ width: 960, height: 540 });
   await browser.addInitScript(instrumentPage);
   for (const c of CASES) {
-    await browser.open(`${serverUrl(server)}?hideUi&dpr=1&skipIntro&${c.query}`);
+    await browser.open(`${serverUrl(server)}?hideUi&dpr=1&skipIntro&size=22&grams=2012&${c.query}`);
     await browser.waitReady();
     const result = await browser.evaluate(measure, WINDOW);
     const problems = [...browser.errors, ...judge(result, await browser.graphicsApi(), c)];
@@ -198,8 +198,19 @@ async function measure(WINDOW) {
   }
   const writes = probe.writes.slice();
 
+  // The configurator stays still until struck. Hit the thin outer bow
+  // and compare the moving rim with the exact same frozen deformation.
+  const pointer = {
+    clientX: width * 0.74,
+    clientY: height / 2,
+    pointerId: 1,
+    isPrimary: true,
+    bubbles: true,
+  };
+  for (const event of ['pointermove', 'pointerdown', 'pointerup'])
+    canvas.dispatchEvent(new PointerEvent(event, pointer));
   probe.step = PLAYING;
-  await frames(30);
+  await frames(3);
   const live = await capture();
   probe.step = FROZEN;
   await frames(SETTLE);
