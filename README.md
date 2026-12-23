@@ -12,15 +12,18 @@ Viste di dettaglio: [bordo e impronte](https://cymbals.emmelleppi.me/?view=edge)
 
 Tocca il piatto in [vista dall'alto](https://cymbals.emmelleppi.me/?view=top) e varia **Strike strength** nel pannello. Raggio, angolo, forza e colpi precedenti modificano la risposta. Il modello ibrido combina vibrazioni calcolate e registrazioni elaborate. [Confronto alla cieca sul Crash 18″ B20](https://cymbals.emmelleppi.me/audio/) · [Fonti e licenze](public/audio/credits.txt) · [Metodo e limiti](docs/PROJECT_SPEC.md#fase-5--suono).
 
+**Compare sounds · A/B**: premi **Save A**, cambia un parametro e ascolta con **Play A** e **Play B**. **Loop A/B** alterna i piatti ogni tre secondi. Scegli il raggio d'impatto e la forza comuni. **Match loudness** attenua il suono più forte in base all'energia ponderata K dei primi tre secondi. A resta in memoria fino a **Replace A** o al ricaricamento della pagina, B segue il configuratore. Una modifica, un tocco sul piatto o la chiusura del pannello interrompono il ciclo.
+
 I dati sono già inclusi. Solo per rigenerarli offline (Python con NumPy e SciPy), usa gli ZIP originali di [Crash Cymbal Sounds v1](https://doi.org/10.17632/9tytvdxd24.1) e [Big Rusty](https://audizer.com/sample-packs/big-rusty-wav.zip) conservati fuori dal repository:
 
 ```bash
 pnpm bake:modes
 pnpm bake:audio /path/crash-dataset.zip /path/big-rusty-wav.zip
-pnpm check:audio /path/crash-dataset.zip --export
+pnpm fit:audio /path/crash-dataset.zip
+pnpm check:audio /path/crash-dataset.zip --drums /path/big-rusty-wav.zip --export
 ```
 
-`--export` aggiorna gli estratti WAV della prova A/B e il [confronto fra torniture e finiture](https://cymbals.emmelleppi.me/audio/#surface) a colpo fisso. Omettilo per misurare soltanto lo scarto del centroide spettrale sui Crash B8, B10 e B20. Dopo modifiche alla sintesi esegui anche `pnpm check:parameters` (120 confronti fra configurazioni, senza ZIP), `pnpm check:strike` e `pnpm check:ui`.
+`fit:audio` ricalcola le correzioni sui primi dieci colpi di ciascun Crash. `check:audio` usa le riprese 11–15 per misurare centroide, picchi, decadimento, apertura, densità spettrale e rapporto tonale/rumore. `--drums` aggiunge i colpi medi di Ride, campana, China e hi-hat aperto. `--export` aggiorna gli estratti WAV della prova alla cieca e il [confronto fra torniture e finiture](https://cymbals.emmelleppi.me/audio/#surface). Dopo modifiche alla sintesi esegui anche `pnpm check:parameters` (120 coppie e piccole variazioni sul bordo, senza ZIP), `pnpm check:strike` e `pnpm check:ui`.
 
 ## Quick Start
 

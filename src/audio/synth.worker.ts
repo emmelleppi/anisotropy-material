@@ -1,10 +1,4 @@
-import type { AcousticModel } from '@configurator/acoustics';
-import { renderStrike, SAMPLE_RATE, type Strike } from './synth';
-
-export interface RenderRequest {
-  model: AcousticModel;
-  strike: Strike;
-}
+import { type RenderRequest, renderRequest } from './comparison';
 
 export interface RenderResponse {
   pcm: Float32Array;
@@ -21,7 +15,6 @@ scope.onmessage = (event) => {
     bank = event.data;
     return;
   }
-  const { model, strike } = event.data;
-  const pcm = renderStrike(model, strike, SAMPLE_RATE, bank);
+  const pcm = renderRequest(event.data, bank);
   scope.postMessage({ pcm }, [pcm.buffer]);
 };

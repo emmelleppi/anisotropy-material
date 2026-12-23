@@ -1,5 +1,10 @@
 import { contactDb } from '@configurator/acousticSurface';
 import { type AcousticModel, excitation, MODE_STRIDE, type StrikeZone } from '@configurator/acoustics';
+import { dentDepth } from '@configurator/hammerResponse';
+import curves from './crashFit.json';
+import { addSpectrum } from './spectrum';
+
+export { decodeResiduals, SAMPLE_RATE } from './spectrum';
 
 export interface Strike {
   zone: StrikeZone;
@@ -10,100 +15,100 @@ export interface Strike {
   underside?: boolean;
   /** Energy remaining from recent hits of this same instrument. */
   ringing?: number;
+  /** Signed modal velocity at the instant of impact, indexed like the model. */
+  motion?: Float32Array;
   take?: number;
+  /** Offline calibration renders bypass their own fitted corrections. */
+  skipFit?: boolean;
 }
 
-export const SAMPLE_RATE = 24000;
-const TRACK = SAMPLE_RATE * 5;
 const TAU = Math.PI * 2;
-// 600 Hz shelf, fitted to power centroids of the first ten AKG C414 takes
-// per 18" crash. Intermediate bronzes interpolate the B20 and B10 settings.
-const CRASH_SHELF_DB = { b20: -1, b15: -2, b12: -2.6, b10: -3, b8: -7, brass: 0, nickelSilver: 0 };
 const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
 function smooth(a: number, b: number, x: number): number {
   const t = clamp((x - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
 }
 
-/** See scripts/assets/bake_audio.py. Decode once per voice, outside the audio thread. */
-export function decodeResiduals(bytes?: ArrayBuffer): Float32Array | undefined {
-  if (bytes?.byteLength !== 7 * TRACK) return undefined;
-  const table = Float32Array.from({ length: 256 }, (_, i) => {
-    const v = i > 127 ? i - 256 : i;
-    return (Math.sign(v) * (256 ** (Math.abs(v) / 127) - 1)) / 255;
-  });
-  const encoded = new Uint8Array(bytes);
-  const decoded = new Float32Array(encoded.length);
-  for (let i = 0; i < encoded.length; i++) decoded[i] = table[encoded[i]!]!;
-  return decoded;
-}
-
-/** Smoothly crossfade neighbouring contacts. The three crash recordings are
- * individual 18" instruments, not measurements of the alloys in isolation. */
-function addResidual(
-  out: Float32Array,
-  bank: Float32Array,
-  model: AcousticModel,
-  rate: number,
-  bell: number,
-  edge: number,
-  velocity: number,
-  variation: number
-): void {
-  const pitch = model.rate * (1 + variation * 0.008);
-  const weights = new Float32Array(7);
-  const cymbal = (1 - bell) * edge;
-  const crash = cymbal * (0.06 + 0.94 * velocity ** 1.5);
-  if (model.type === 'china') weights[5] = crash;
-  else if (model.alloy === 'b8') weights[2] = crash;
-  else {
-    // Interpolate the power of independent takes for unrecorded intermediate
-    // tin fractions. Brass and nickel silver still use the neutral B20 bed.
-    const b10 =
-      model.alloy === 'b10' ? 1 : model.alloy === 'b12' ? 0.8 : model.alloy === 'b15' ? 0.5 : 0;
-    weights[0] = crash * Math.sqrt(1 - b10);
-    weights[1] = crash * Math.sqrt(b10);
-  }
-  weights[3] = (1 - bell) * (1 - edge) * 0.84;
-  weights[4] = bell * 0.68;
-  weights[6] = cymbal * (0.04 + 0.06 * Math.max(0, model.brightness));
-  // Compensate for decay already present in the recording. Bound extension
-  // so a long-sustaining configuration cannot amplify the room noise floor.
-  const decay = Math.exp(-Math.max(-0.2, 6 / model.sustain - 1) / rate);
-  const lp = 1 - Math.exp((-TAU * (1700 + 8500 * velocity ** 2)) / rate);
-  for (let j = 0; j < weights.length; j++) {
-    if (!weights[j]) continue;
-    const step = (pitch * SAMPLE_RATE) / rate;
-    const end = Math.min(out.length, Math.floor((TRACK - 1) / step));
-    const offset = j * TRACK;
-    let level = weights[j]!;
-    let filtered = 0;
-    for (let n = 0; n < end; n++) {
-      const p = n * step;
-      const i = Math.floor(p);
-      const a = bank[offset + i]!;
-      filtered += lp * (a + (bank[offset + i + 1]! - a) * (p - i) - filtered);
-      out[n]! += filtered * level;
-      level *= decay;
+/** A broad tilt and level envelope relative to the reference hit, fitted on
+ * separate takes. Keep the bell, bow and non-recorded metals independent. */
+function applyFit(out: Float32Array, model: AcousticModel, amount: number, rate: number): void {
+  if (!amount || model.type !== 'crash' || model.alloy === 'brass' || model.alloy === 'nickelSilver')
+    return;
+  const b10 = model.alloy === 'b10' ? 1 : model.alloy === 'b12' ? 0.8 : model.alloy === 'b15' ? 0.5 : 0;
+  const a = curves[model.alloy === 'b8' ? 2 : 0]!,
+    b = curves[1]!;
+  const alpha = 1 - Math.exp((-TAU * 650) / rate);
+  const step = rate / 10;
+  const gain = (i: number, j: number) =>
+    10 ** ((amount * ((1 - b10) * a[j]![i]! + b10 * b[j]![i]!)) / 20);
+  const impact = gain(0, 2);
+  let low = 0;
+  let shelf = gain(0, 0),
+    level = gain(0, 1);
+  let start = 0;
+  for (let i = 0; start < out.length; i++) {
+    const k = Math.min(a[0]!.length - 1, i);
+    const end = Math.min(out.length, Math.round((i + 0.5) * step));
+    const ds = (gain(k, 0) - shelf) / (end - start),
+      dl = (gain(k, 1) - level) / (end - start);
+    for (let n = start; n < end; n++) {
+      low += alpha * (out[n]! - low);
+      const attack = n < step * 0.55 ? 1 + (impact - 1) * (1 - smooth(step * 0.24, step * 0.55, n)) : 1;
+      out[n] = attack * level * (low + shelf * (out[n]! - low));
+      shelf += ds;
+      level += dl;
     }
+    start = end;
+  }
+}
+/** Advance a damped complex amplitude per mode only at impacts. The older
+ * voices still sound, so return only the coupling to the new contact. */
+export class StrikeMemory {
+  private readonly re: Float32Array;
+  private readonly im: Float32Array;
+  constructor(private readonly model: AcousticModel) {
+    this.re = new Float32Array(model.modeCount);
+    this.im = new Float32Array(model.modeCount);
+  }
+  hit(seconds: number, x: number, angle: number, velocity: number): Float32Array {
+    const m = this.model;
+    const bell = m.bell ? 1 - smooth(m.bell * 0.75, m.bell * 1.25, x) : 0;
+    const motion = new Float32Array(m.modeCount);
+    for (let i = 0; i < m.modeCount; i++) {
+      const o = i * MODE_STRIDE;
+      const t60 = m.modes[o + 1]!;
+      const phase = seconds < t60 ? TAU * m.modes[o]! * seconds : 0;
+      const loss = seconds < t60 ? Math.exp((-Math.log(1000) * seconds) / t60) : 0;
+      const c = Math.cos(phase) * loss,
+        s = Math.sin(phase) * loss;
+      const a = this.re[i]! * c - this.im[i]! * s;
+      this.im[i] = this.im[i]! * c + this.re[i]! * s;
+      const coupling = excitation(m, o, x, angle, bell);
+      motion[i] = Math.tanh(12 * a * coupling);
+      this.re[i] = clamp(a + coupling * velocity, -2, 2);
+    }
+    return motion;
   }
 }
 
-/** A two-reservoir approximation to nonlinear broadening. Energy flows from the
- * driven modes into the wash faster at large deflections. The recordings carry
- * the finer, chaotic structure that this reduced system cannot resolve. */
+/** Drive-dependent transfer through an intermediate band delays the wash. */
 function cascadeEnvelopes(length: number, rate: number, drive: number): [Float32Array, Float32Array] {
   const body = new Float32Array(length);
   const wash = new Float32Array(length);
   let low = 1;
+  let mid = 0;
   let high = 0;
+  const cascade = 12 + 26 * drive;
   const dissipation = Math.exp(-3.2 / rate);
   for (let n = 0; n < length; n++) {
     const transfer = Math.min(low, (low * low * drive * 9) / rate);
     low -= transfer;
-    high = (high + transfer) * dissipation;
+    mid += transfer;
+    const spread = Math.min(mid, (mid * cascade) / rate);
+    mid -= spread;
+    high = (high + spread) * dissipation;
     body[n] = Math.sqrt(low);
-    wash[n] = Math.sqrt(high);
+    wash[n] = Math.sqrt(high + 0.12 * mid);
   }
   return [body, wash];
 }
@@ -125,14 +130,15 @@ export function renderStrike(
   const angle = strike.angle ?? 0;
   const bell = model.bell ? 1 - smooth(model.bell * 0.75, model.bell * 1.25, x) : 0;
   const edge = smooth(0.65, 0.95, x);
-  const drive = clamp(
-    (velocity ** 2 + 0.24 * (strike.ringing ?? 0)) *
-      model.washiness *
-      (0.14 + 0.86 * edge) *
-      (1 - 0.8 * bell),
-    0,
-    2
-  );
+  const depth = dentDepth(model.marks, x, angle);
+  const skip = strike.underside ? model.bottomSkip : model.topSkip;
+  const pit = skip ? smooth(0.7 * skip, 1.9 * skip, depth) : 0;
+  const force =
+    (velocity ** 2 + 0.34 * (strike.ringing ?? 0)) *
+    model.washiness *
+    (0.14 + 0.86 * edge) *
+    (1 - 0.8 * bell);
+  const drive = clamp(force * (0.25 + 0.75 * smooth(0.04, 0.65, force)) * (1 + depth * 420), 0, 2);
   const variation = Math.sin((strike.take ?? 0) * 2.4 + model.seed * 0.3);
   const length = Math.floor(model.duration * sampleRate);
   const out = new Float32Array(length);
@@ -149,10 +155,11 @@ export function renderStrike(
     // Keep both members of each selected pair even when frequencies cross.
     // The first branch carries the rim response. Higher branches are thinned
     // by modal identity so a tiny slider change can't reshuffle the whole bank.
-    const stride = cup || (branch === 0 && m <= 18) ? 1 : branch < 4 && m <= 18 ? 3 : 5;
+    const stride = cup || branch === 0 ? 1 : branch < 8 && m < 32 ? 3 : 5;
     // Sample across each frequency family (m + 2n), not every fifth family.
     if (f >= sampleRate * 0.45 || (m + branch) % stride !== 0) continue;
-    const gain = excitation(model, o, x, angle, bell) * Math.sqrt(stride);
+    const motion = strike.motion?.[i] ?? 0;
+    const gain = excitation(model, o, x, angle, bell) * Math.sqrt(stride) * (1 - 0.32 * motion);
     const high = smooth(1000, 2800, f);
     const direct = (1 - 0.8 * high) / Math.hypot(1, f / cutoff);
     const scattered = high * drive * ((bank ? 0.32 : 0.9) + model.brightness * 0.3);
@@ -164,7 +171,7 @@ export function renderStrike(
     const omega = (TAU * f) / sampleRate;
     // Amplitude-dependent initial glide. Re-evaluate the oscillator every block
     // with an analytic phase to keep block boundaries continuous.
-    const shift = (cup ? 0.0004 : 0.014) * drive * (1 + 0.18 * variation);
+    const shift = (cup ? 0.0004 : 0.014) * drive * (1 + 0.18 * variation + 0.4 * motion);
     const tau = 0.065 * sampleRate;
     const phase = (m + 17 * branch) * 2.39996 + variation * 0.28;
     let envelope = 1;
@@ -188,28 +195,37 @@ export function renderStrike(
     }
   }
 
-  const scale = (0.15 + 0.11 * bell) / Math.sqrt(Math.max(energy, 0.01));
+  // The recorded bell is strongly pitched on its own. Leave room for its
+  // inharmonic partials instead of masking them with the lowest cup mode.
+  const bodyLevel = bank
+    ? (0.09 - 0.058 * bell + 0.145 * edge) * (model.type === 'hihat' ? 0.45 : 1)
+    : 0.15 + 0.11 * bell + 0.085 * edge;
+  const scale = bodyLevel / Math.sqrt(Math.max(energy, 0.01));
   for (let n = 0; n < length; n++) out[n]! *= scale;
-  if (bank) addResidual(out, bank, model, sampleRate, bell, edge, velocity, variation);
+  if (bank)
+    addSpectrum(
+      out,
+      bank,
+      model,
+      sampleRate,
+      bell,
+      edge,
+      velocity,
+      variation,
+      drive,
+      model.seed + 7919 * (strike.take ?? 0)
+    );
   // Stick contact and broadband turbulent component. Seeded for repeatable comparisons.
   let state = (model.seed + 97 * (strike.take ?? 0)) | 0;
   let previous = 0;
   const hiss = (bank ? 0.006 : 0.16) * drive * (1 + model.brightness * 0.6);
-  // Match the opening of the recorded 18" crashes. The bow and bell use
-  // different microphones, so leave those contacts out of this correction.
-  const correction = bank && model.type === 'crash' ? edge : 0;
-  const shelfGain = 10 ** ((CRASH_SHELF_DB[model.alloy] * correction) / 20) - 1;
-  const shelfSplit = 1 - Math.exp((-TAU * 600) / sampleRate);
-  let shelfLow = 0;
-  const corner = 2400 * model.rate * (0.6 + 0.45 * velocity) * (1 + 0.4 * (model.brightness - 0.236));
-  const lowpass = 1 - Math.exp((-TAU * corner) / sampleRate);
-  let low = 0;
   // The tool changes both the initial contact (local, struck face) and how
   // quickly high frequencies disappear (both faces). Apply to the combined
   // signal so the recorded wash follows the working of the metal as well.
-  const local = strike.underside ? model.bottomContactDb : contactDb(model.contact, x);
+  const cut = strike.underside ? model.bottomContactDb : contactDb(model.contact, x);
+  const local = cut - (cut + 5.2) * pit - depth * 4000;
   const split = 1 - Math.exp((-TAU * 1700) / sampleRate);
-  const tail = 10 ** (clamp(model.trebleDb * 1.6, -12, 6) / 20);
+  const tail = 10 ** (clamp(model.trebleDb * 1.6 - 6 * bell * model.bellLoss, -12, 6) / 20);
   const attack = 10 ** (clamp(model.trebleDb + 0.65 * local, -14, 6) / 20);
   const relax = Math.exp(-1 / (sampleRate * 0.19));
   let transient = attack - tail;
@@ -221,16 +237,13 @@ export function renderStrike(
     const contact = Math.max(0, 1 - n / (sampleRate * 0.004));
     const stick = (0.08 + bell * 0.1 - edge * 0.06) * velocity * contact ** 2 * Math.min(1, n / 4);
     out[n]! += (white - previous) * (stick + hiss * wash[n]! * body[n]!);
-    low += lowpass * (out[n]! - low);
-    out[n]! += correction * (low - out[n]!);
     base += split * (out[n]! - base);
     out[n]! += (out[n]! - base) * (tail + transient - 1);
-    shelfLow += shelfSplit * (out[n]! - shelfLow);
-    out[n]! += shelfGain * (out[n]! - shelfLow);
     transient *= relax;
     previous = white;
-    peak = Math.max(peak, Math.abs(out[n]!));
   }
+  if (bank && !strike.skipFit) applyFit(out, model, edge, sampleRate);
+  for (let n = 0; n < length; n++) peak = Math.max(peak, Math.abs(out[n]!));
   const gain = (0.84 * velocity ** 0.82) / Math.max(peak, 0.001);
   const fade = sampleRate * 0.075;
   for (let n = 0; n < length; n++) out[n]! *= gain * Math.min(1, (length - 1 - n) / fade);

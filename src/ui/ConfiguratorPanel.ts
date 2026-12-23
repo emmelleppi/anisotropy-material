@@ -1,3 +1,4 @@
+import type { StrikeZone } from '@configurator/acoustics';
 import type { ConfiguratorStore } from '@configurator/ConfiguratorStore';
 import { type CymbalSpec, createSpec, MAX_SEED } from '@configurator/CymbalSpec';
 import {
@@ -24,6 +25,8 @@ export interface ConfiguratorPanelOptions {
   onLayout(shiftX: number, shiftY: number): void;
   /** Toggles the sound and returns whether it is now muted */
   onToggleMute(): boolean;
+  onCompare(saved: CymbalSpec, side: 'A' | 'B', zone: StrikeZone, match: boolean): void;
+  onStopComparison(): void;
   strikeVelocity: number;
   onVelocity(value: number): void;
 }
@@ -63,6 +66,9 @@ export class ConfiguratorPanel {
   private readonly onLayout: ConfiguratorPanelOptions['onLayout'];
   private readonly resizeObserver: ResizeObserver;
   private nextId = 0;
+  private readonly listeners = new AbortController();
+  private stopComparison = () => {};
+  private muted = false;
 
   constructor(parent: HTMLElement, store: ConfiguratorStore, options: ConfiguratorPanelOptions) {
     this.store = store;
@@ -79,6 +85,7 @@ export class ConfiguratorPanel {
       toggle.setAttribute('aria-expanded', String(open));
       toggle.textContent = open ? 'Hide' : 'Configure';
       body.hidden = !open;
+      if (!open) this.stopComparison();
     };
     toggle.addEventListener('click', () => setOpen(this.root.dataset.open !== 'true'));
 
@@ -128,6 +135,7 @@ export class ConfiguratorPanel {
         this.select('latheBottom', 'Underside', LATHE_STYLES),
       ]),
       this.section('Finish', false, [this.select('finish', 'Finish', FINISHES)]),
+      this.compareSection(options),
       this.footer(options)
     );
 
@@ -145,6 +153,8 @@ export class ConfiguratorPanel {
   }
 
   dispose(): void {
+    this.stopComparison();
+    this.listeners.abort();
     this.unsubscribe();
     this.resizeObserver.disconnect();
     window.removeEventListener('resize', this.reportLayout);
@@ -315,6 +325,124 @@ export class ConfiguratorPanel {
     return button;
   }
 
+  private compareSection(options: ConfiguratorPanelOptions): HTMLElement {
+    let saved: CymbalSpec | undefined;
+    let timer: number | undefined;
+    const info = el('p', 'panel__caption');
+    const status = el('p', 'panel__caption');
+    status.setAttribute('role', 'status');
+    const zone = el('select');
+    for (const [id, label] of [
+      ['edge', 'Edge · 97%'],
+      ['bow', 'Bow · 54%'],
+      ['bell', 'Bell area · 12%'],
+    ] as const) {
+      const option = el('option', '', label);
+      option.value = id;
+      zone.append(option);
+    }
+    const match = el('input');
+    match.type = 'checkbox';
+    match.checked = true;
+    const volume = el('label', 'panel__check');
+    volume.append(match, el('span', '', 'Match loudness'));
+    const save = this.button('Save A', () => {
+      this.stopComparison();
+      saved = { ...this.store.spec };
+      refresh(this.store.spec);
+    });
+    const play = (side: 'A' | 'B') => {
+      if (!saved || this.muted) return;
+      options.onCompare(saved, side, zone.value as StrikeZone, match.checked);
+      status.textContent = `${side} · ${side === 'A' ? 'Saved' : 'Current'}${timer !== undefined ? ' · Alternating every 3 s' : ''}`;
+      a.dataset.active = String(side === 'A');
+      b.dataset.active = String(side === 'B');
+    };
+    const a = this.button('Play A', () => {
+      this.stopComparison();
+      play('A');
+    });
+    const b = this.button('Play B', () => {
+      this.stopComparison();
+      play('B');
+    });
+    const loop = this.button('Loop A/B', () => {
+      if (timer !== undefined) return this.stopComparison();
+      let next: 'A' | 'B' = 'B';
+      timer = window.setInterval(() => {
+        play(next);
+        next = next === 'B' ? 'A' : 'B';
+      }, 3000);
+      loop.textContent = 'Stop';
+      loop.setAttribute('aria-pressed', 'true');
+      play('A');
+    });
+    this.stopComparison = () => {
+      window.clearInterval(timer);
+      timer = undefined;
+      loop.textContent = 'Loop A/B';
+      loop.setAttribute('aria-pressed', 'false');
+      a.dataset.active = b.dataset.active = 'false';
+      status.textContent = '';
+      options.onStopComparison();
+    };
+    const refresh = (spec: CymbalSpec) => {
+      this.stopComparison();
+      a.disabled = b.disabled = loop.disabled = !saved || this.muted;
+      if (!saved) {
+        info.textContent = 'Save A, then edit the cymbal to hear B at the same point and strength.';
+        return;
+      }
+      const changed = (Object.keys(saved) as (keyof CymbalSpec)[]).filter(
+        (key) => spec[key] !== saved?.[key]
+      );
+      info.textContent = `A: ${saved.diameter}″ ${CYMBAL_TYPES[saved.type].label} · ${ALLOYS[saved.alloy].label} · ${WEIGHT_CLASSES[saved.weight].label}`;
+      save.textContent = 'Replace A';
+      status.textContent = this.muted
+        ? 'Turn sound on to compare.'
+        : changed.length
+          ? `B: ${changed.length} ${changed.length === 1 ? 'change' : 'changes'}`
+          : 'A and B are identical. Edit the cymbal for B.';
+    };
+    this.syncs.push(refresh);
+    const actions = el('div', 'panel__row');
+    actions.append(a, b, loop);
+    const section = this.section('Compare sounds · A/B', false, [
+      info,
+      save,
+      this.field('Impact radius', zone),
+      volume,
+      actions,
+      status,
+    ]);
+    section.classList.add('panel__compare');
+    const { signal } = this.listeners;
+    section.addEventListener(
+      'toggle',
+      () => {
+        if (!(section as HTMLDetailsElement).open) this.stopComparison();
+      },
+      { signal }
+    );
+    for (const control of [zone, match])
+      control.addEventListener('change', this.stopComparison, { signal });
+    document.addEventListener(
+      'visibilitychange',
+      () => {
+        if (document.hidden) this.stopComparison();
+      },
+      { signal }
+    );
+    window.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (event.target instanceof HTMLCanvasElement) this.stopComparison();
+      },
+      { signal }
+    );
+    return section;
+  }
+
   private footer(options: ConfiguratorPanelOptions): HTMLElement {
     const footer = el('footer', 'panel__footer');
     const velocity = el('input');
@@ -325,6 +453,7 @@ export class ConfiguratorPanel {
     velocity.value = String(Math.round(options.strikeVelocity * 100));
     value.textContent = `${velocity.value}%`;
     velocity.addEventListener('input', () => {
+      this.stopComparison();
       value.textContent = `${velocity.value}%`;
       options.onVelocity(velocity.valueAsNumber / 100);
     });
@@ -340,6 +469,8 @@ export class ConfiguratorPanel {
     const actions = el('div', 'panel__row');
     const sound = this.button('Sound on', () => {
       const muted = options.onToggleMute();
+      this.muted = muted;
+      this.sync(this.store.spec);
       sound.textContent = muted ? 'Sound off' : 'Sound on';
       sound.setAttribute('aria-pressed', String(!muted));
     });

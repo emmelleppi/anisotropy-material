@@ -11,6 +11,7 @@ try {
   const bank = decodeResiduals(readFileSync('public/audio/residuals.bin').buffer);
   if (!bank) throw new Error('Invalid audio bank');
   const compare = process.argv[2] === '--compare';
+  const instrument = process.argv[2] === '--instrument';
   const configs = compare
     ? [
         { latheBottom: 'fine' },
@@ -18,13 +19,20 @@ try {
         { finish: 'traditional' },
         { finish: 'brilliant' },
       ]
-    : [{ alloy: process.argv[2] ?? 'b20' }];
+    : instrument
+      ? [{}]
+      : [{ alloy: process.argv[2] ?? 'b20' }];
   for (const patch of configs) {
-    const spec = { ...createSpec(), ...patch };
+    const spec = { ...createSpec(instrument ? process.argv[3] : 'crash'), ...patch };
     const model = deriveAcoustics(spec, deriveShape(spec));
     const pcm = renderStrike(
       model,
-      { zone: 'edge', velocity: 0.9, angle: compare ? 0.65 : 0 },
+      {
+        zone: instrument ? process.argv[4] : 'edge',
+        velocity: instrument ? 0.575 : 0.9,
+        angle: compare ? 0.65 : 0,
+        skipFit: process.argv.includes('--dry-fit'),
+      },
       SAMPLE_RATE,
       bank
     );

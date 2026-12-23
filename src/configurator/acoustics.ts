@@ -1,7 +1,8 @@
 import { acousticSurface } from './acousticSurface';
 import type { Alloy, CymbalSpec, CymbalType, Finish, HammerPattern } from './CymbalSpec';
-import { METALS, WEIGHT_CLASS_IDS } from './catalog';
-import { BLOW_STRIDE, generateHammerBlows, type HammerBlows } from './hammering';
+import { LATHE_STYLES, METALS, WEIGHT_CLASS_IDS } from './catalog';
+import { generateHammerBlows } from './hammering';
+import { hammerResponse } from './hammerResponse';
 import type { CymbalShape } from './profile';
 import shellModes from './shellModes.json';
 import sensitivity from './shellSensitivity.json';
@@ -25,8 +26,12 @@ export interface AcousticModel {
   hole: number;
   taper: number;
   bell: number;
-  rate: number;
+  bandRates: Float32Array;
+  marks: Float32Array;
+  topSkip: number;
+  bottomSkip: number;
   bellPitch: number;
+  bellLoss: number;
   /** Local tool response and whole-disc high-frequency response, dB. */
   contact: Float32Array;
   bottomContactDb: number;
@@ -62,6 +67,9 @@ const MAX_FREQUENCY = 14000;
 const BANDS = 24;
 const MODES_PER_BAND = 18;
 const BAND_FLOOR = 40;
+const ORDERS = 32;
+const BRANCHES = 8;
+const GAUGES = [0.58, 1, 1.6, 2.6, 4.9];
 
 /** Inharmonic partials of the bell, relative to its lowest. */
 const BELL_PARTIALS = [1, 1.5, 2.09, 2.76, 3.5, 4.3, 5.2];
@@ -148,14 +156,14 @@ function plateFrequency(c: number, q: number): number {
  * edge; nodal circles bring motion inwards.
  */
 function modeShape(m: number, n: number, x: number, hole: number, taper: number): number {
-  if (m <= 18 && n < 4) {
-    const row = shellModes[m * 4 + n]!;
-    const p = 16 * clamp((x - hole) / (1 - hole), 0, 1);
-    const i = Math.min(15, Math.floor(p));
-    const index = 5 + i + (taper > 0.7 ? 17 : 0);
+  if (m < ORDERS && n < BRANCHES) {
+    const row = shellModes[m * BRANCHES + n]!;
+    const p = 32 * clamp((x - hole) / (1 - hole), 0, 1);
+    const i = Math.min(31, Math.floor(p));
+    const index = 47 + i + (taper > 0.7 ? 33 : 0);
     const t = taper > 0.7 ? (taper - 0.7) / 0.3 : taper / 0.7;
     const a = row[index]! + (row[index + 1]! - row[index]!) * (p - i);
-    const b = row[index + 17]! + (row[index + 18]! - row[index + 17]!) * (p - i);
+    const b = row[index + 33]! + (row[index + 34]! - row[index + 33]!) * (p - i);
     return (a + (b - a) * t) / 1000;
   }
   const rim = x ** (0.3 * Math.min(m, 12));
@@ -189,33 +197,34 @@ function bendingSpeed(metal: (typeof METALS)[Alloy]): number {
   return Math.sqrt(metal.young / (metal.density * (1 - metal.poisson ** 2)));
 }
 
-/** Ratios for one-at-a-time shell solves (bake_modes.py). Interpolate towards
- * either side of the reference. Combined departures are a separable estimate. */
-function shellRatio(spec: CymbalSpec, index: number): number {
-  const row = sensitivity[index]!;
-  const scale = (offset: number, t: number) =>
-    1 + Math.abs(2 * t - 1) * (row[offset + (t > 0.5 ? 1 : 0)]! - 1);
-  const bell =
-    spec.bellShape === 'none'
-      ? row[8]!
-      : scale(2, spec.bellSize) *
-        scale(4, spec.bellHeight) *
-        (spec.bellShape === 'flat' ? row[6]! : spec.bellShape === 'cone' ? row[7]! : 1);
-  return scale(0, spec.profile) * bell * (spec.type === 'china' ? row[9]! : 1);
+function bilinear(row: number[], offset: number, x: number, y: number): number {
+  const i = Math.min(1, Math.floor(x)),
+    j = Math.min(1, Math.floor(y));
+  const k = offset + 3 * i + j;
+  const a = row[k]! + (row[k + 1]! - row[k]!) * (y - j);
+  const b = row[k + 3]! + (row[k + 4]! - row[k + 3]!) * (y - j);
+  return a + (b - a) * (x - i);
 }
 
-/** Principal axis of the second angular moment of the actual hammer marks. */
-function hammerAxis(blows: HammerBlows): number {
-  let xx = 0;
-  let xy = 0;
-  for (let i = 0; i < blows.data.length; i += BLOW_STRIDE) {
-    const x = blows.data[i]!;
-    const z = blows.data[i + 1]!;
-    const w = blows.data[i + 2]! ** 2 * blows.data[i + 3]!;
-    xx += w * (x * x - z * z);
-    xy += w * 2 * x * z;
-  }
-  return 0.5 * Math.atan2(xy, xx);
+/** Trilinear gauge × bow × taper, plus a coupled cup and flange grid. */
+function shellLookup(spec: CymbalSpec, gauge: number) {
+  let i = 0;
+  while (i < GAUGES.length - 2 && GAUGES[i + 1]! < gauge) i++;
+  const t = clamp((gauge - GAUGES[i]!) / (GAUGES[i + 1]! - GAUGES[i]!), 0, 1);
+  const taper = spec.taper <= 0.7 ? spec.taper / 0.7 : 1 + (spec.taper - 0.7) / 0.3;
+  const flange = spec.type === 'china' ? 1 : 0;
+  const curve = spec.bellShape === 'cone' ? 2 : spec.bellShape === 'flat' ? 1 : 0;
+  return (index: number) => {
+    const row = shellModes[index]!;
+    const cup = sensitivity[index]!;
+    const ratio =
+      spec.bellShape === 'none'
+        ? cup[54 + flange]!
+        : bilinear(cup, 27 * flange + 9 * curve, 2 * spec.bellSize, 2 * spec.bellHeight);
+    const a = bilinear(row, 2 + 9 * i, 2 * spec.profile, taper);
+    const b = bilinear(row, 11 + 9 * i, 2 * spec.profile, taper);
+    return ratio * (a + (b - a) * t);
+  };
 }
 
 export function deriveAcoustics(
@@ -228,7 +237,8 @@ export function deriveAcoustics(
   const metal = METALS[spec.alloy];
   const speed = bendingSpeed(metal) / bendingSpeed(METALS.b20);
   const hole = shape.holeRadius / shape.radius;
-  const axis = hammerAxis(blows);
+  const rings = surface.compliance.length;
+  const field = hammerResponse(blows, shape, rings, ORDERS);
   const meanThickness = (shape.centerThickness + shape.edgeThickness) / 2;
   const weightIndex = WEIGHT_CLASS_IDS.indexOf(spec.weight);
 
@@ -244,12 +254,16 @@ export function deriveAcoustics(
     0,
     1.5
   );
+  // Extra scattering and loss on densely indented surfaces, relative to
+  // the default hand-hammered crash. These coefficients are estimates.
+  const relief = clamp(field.slope / 0.014616 - 1, -1, 2);
   const trebleDb =
     0.45 * surface.topDb +
     0.68 * surface.bottomDb +
     10 * FINISH_BRIGHTNESS[spec.finish] +
     4 * ALLOY_BRIGHTNESS[spec.alloy] -
-    1.8 * (hammered - 0.64);
+    1.8 * (hammered - 0.64) -
+    1.25 * relief;
   const brightness = clamp(
     ALLOY_BRIGHTNESS[spec.alloy] +
       0.2 +
@@ -271,6 +285,7 @@ export function deriveAcoustics(
       (meanThickness / 0.00095) ** 0.7 *
       TYPE_SUSTAIN[spec.type] *
       FINISH_SUSTAIN[spec.finish] *
+      Math.exp(-0.09 * relief) *
       cutSustain *
       (1 - 0.35 * hammered * (spec.hammerPattern === 'none' ? 0 : 1) * spec.hammerDepth),
     0.8,
@@ -286,8 +301,15 @@ export function deriveAcoustics(
     Math.sqrt(surface.meanCompliance);
   // The FEM already accounts for the change in thickness at constant mass.
   // Scale only for material, mass per unit projected area and radius here.
-  const shellScale =
-    speed * (0.2286 / shape.radius) ** 4 * (shape.mass / 1.60623) * (METALS.b20.density / metal.density);
+  const shellScale = speed * (0.2286 / shape.radius);
+  const gauge =
+    (0.2286 / shape.radius) ** 3 * (shape.mass / 1.60623) * (METALS.b20.density / metal.density);
+  const lookup = shellLookup(spec, gauge);
+  const splits = new Float32Array(shellModes.length);
+  const phases = new Float32Array(shellModes.length);
+  const work = new Float32Array(shellModes.length);
+  const bandRates = new Float32Array(4);
+  const counts = new Float32Array(4);
   function shellFrequency(index: number): number {
     const row = shellModes[index]!;
     const t = spec.taper;
@@ -295,22 +317,34 @@ export function deriveAcoustics(
     // the same area machined near the centre. This is a compliance proxy.
     let participation = 0;
     let flex = 0;
+    let cold = 0,
+      real = 0,
+      imag = 0;
     for (let j = 0; j < surface.compliance.length; j++) {
       const x = (j + 0.5) / surface.compliance.length;
       if (x < hole) continue;
       const w = x * modeShape(row[0]!, row[1]!, x, hole, t) ** 2;
       participation += w;
       flex += w * surface.compliance[j]!;
+      cold += w * field.mean[j]!;
+      real += w * field.re[row[0]! * rings + j]!;
+      imag += w * field.im[row[0]! * rings + j]!;
     }
-    return (
-      shellScale *
-      shellRatio(spec, index) *
-      Math.sqrt(participation / Math.max(1e-12, flex)) *
-      (t <= 0.7
-        ? row[2]! + ((row[3]! - row[2]!) * t) / 0.7
-        : row[3]! + ((row[4]! - row[3]!) * (t - 0.7)) / 0.3)
-    );
+    const norm = 1 / Math.max(1e-12, participation);
+    work[index] = Math.min(1, cold * norm);
+    splits[index] = Math.min(0.035, 0.42 * Math.hypot(real, imag) * norm);
+    phases[index] = -0.5 * Math.atan2(imag, real);
+    return shellScale * lookup(index) * Math.sqrt(participation / Math.max(1e-12, flex));
   }
+  const frequencies = shellModes.map((row, index) => {
+    const f = shellFrequency(index);
+    const reference = row[15]!;
+    const band = reference < 600 ? 0 : reference < 1800 ? 1 : reference < 4000 ? 2 : 3;
+    bandRates[band]! += Math.log(f / reference);
+    counts[band]!++;
+    return f;
+  });
+  for (let j = 0; j < 4; j++) bandRates[j] = clamp(Math.exp(bandRates[j]! / counts[j]!), 0.48, 2.5);
   const t60 = (f: number): number =>
     clamp(sustain * (f / 200) ** -0.42 * 2 ** ((0.09 * trebleDb * f) / (f + 1800)), 0.15, sustain * 1.3);
   const spectralFall = 0.6 - 0.3 * brightness;
@@ -345,10 +379,11 @@ export function deriveAcoustics(
   const jitter = 0.004 + 0.03 * irregularity;
 
   for (let n = 0; ; n++) {
-    if (n >= 4 && plateFrequency(c, CIRCLE_WEIGHT * n) > MAX_FREQUENCY) break;
+    if (n >= BRANCHES && plateFrequency(c, CIRCLE_WEIGHT * n) > MAX_FREQUENCY) break;
     for (let m = 0; ; m++) {
-      const shell = n < 4 && m <= 18;
-      const base = shell ? shellFrequency(m * 4 + n) : plateFrequency(c, m + CIRCLE_WEIGHT * n);
+      const shell = n < BRANCHES && m < ORDERS;
+      const index = m * BRANCHES + n;
+      const base = shell ? frequencies[index]! : plateFrequency(c, m + CIRCLE_WEIGHT * n);
       if (base > MAX_FREQUENCY) {
         if (shell) continue;
         break;
@@ -357,18 +392,29 @@ export function deriveAcoustics(
       // Key randomness to a mode, not the sorted frequency list. Changing
       // geometry can move a different mode across a band limit.
       const random = createRandom(seed * 65537 + n * 256 + m);
-      const f = base * (1 + (random() - 0.5) * 2 * jitter);
+      // Cold work is a proxy for residual stress, not a measured stress map.
+      const strain = shell ? work[index]! : 0;
+      const split = shell ? splits[index]! : 0;
+      const f = base * (1 + 0.065 * strain - split / 2 + (random() - 0.5) * 2 * jitter);
       const gains = STRIKE_ZONES.map(
         (zone) => Math.abs(modeShape(m, n, zoneX[zone], hole, spec.taper)) * zonePlate[zone] * tilt(f)
       );
-      const phase = m === 0 ? 0 : random() * Math.PI - m * axis;
-      bands[bandOf(f)]!.push({ f, t60: t60(f), gains, m, n, phase, radiation: tilt(f) });
+      const phase = m === 0 ? 0 : shell && split > 0 ? phases[index]! : random() * Math.PI;
+      bands[bandOf(f)]!.push({
+        f,
+        t60: t60(f) / (1 + 0.6 * strain),
+        gains,
+        m,
+        n,
+        phase,
+        radiation: tilt(f),
+      });
       // Modes with nodal diameters come in pairs that asymmetry splits apart: the slow beating
       if (m > 0 && f < 2500) {
-        const twin = f * (1 + 0.003 + 0.02 * irregularity * random());
+        const twin = f * (1 + split + 0.003 + 0.012 * irregularity * random());
         bands[bandOf(twin)]!.push({
           f: twin,
-          t60: t60(twin),
+          t60: t60(twin) / (1 + 0.6 * strain),
           gains: gains.map((g) => g * 0.8),
           m,
           n,
@@ -388,9 +434,9 @@ export function deriveAcoustics(
     // Preserve computed bending modes first, then sample the dense high
     // branches in stable order. Keep pairs adjacent in the priority ranking.
     const priority = (mode: Mode): number =>
-      mode.n < 4 && mode.m <= 18
-        ? mode.n + mode.m / 20
-        : 4 + ((mode.m * 0.618034 + mode.n * 0.414214) % 1);
+      mode.n < BRANCHES && mode.m < ORDERS
+        ? mode.n + mode.m / ORDERS
+        : BRANCHES + ((mode.m * 0.618034 + mode.n * 0.414214) % 1);
     band.sort((a, b) => priority(a) - priority(b));
     const boost = Math.sqrt(band.length / MODES_PER_BAND);
     for (let i = 0; i < MODES_PER_BAND; i++) {
@@ -401,7 +447,17 @@ export function deriveAcoustics(
 
   // --- Bell: a small stiff shell with its own clear partials
   let bellPitch = 0;
+  let bellLoss = 0;
   if (shape.bellRadius > 0) {
+    // Area-weighted indentation over the cup alone. Keep the unhammered
+    // bell unchanged, including when a neighbouring annulus overlaps it.
+    const span = (rings * shape.bellRadius) / shape.radius;
+    if (spec.hammerBell) {
+      for (let j = 0; j < span; j++) {
+        bellLoss += (field.mean[j]! * (Math.min(span, j + 1) ** 2 - j * j)) / (span * span);
+      }
+      bellLoss = Math.min(0.65, 3 * bellLoss);
+    }
     const curve = spec.bellShape === 'cone' ? 1.09 : spec.bellShape === 'flat' ? 0.91 : 1;
     bellPitch =
       ((BELL_CONSTANT * shape.centerThickness) / shape.bellRadius ** 2) *
@@ -420,7 +476,7 @@ export function deriveAcoustics(
             0.8 *
             ratio ** -0.4 *
             (spec.latheRawBell && spec.latheTop !== 'none' && spec.latheCoverage !== 'edge' ? 0.8 : 1) *
-            (1 - (spec.hammerBell ? 0.2 * hammered : 0)),
+            (1 - bellLoss),
           0.3,
           sustain
         ),
@@ -455,14 +511,18 @@ export function deriveAcoustics(
     taper: spec.taper,
     bell: shape.bellRadius / shape.radius,
     bellPitch,
+    bellLoss,
     contact: surface.contact,
     bottomContactDb: surface.bottomDb,
+    bandRates,
+    marks: field.marks,
+    topSkip: LATHE_STYLES[spec.latheTop].skip,
+    bottomSkip: LATHE_STYLES[spec.latheBottom].skip,
     trebleDb,
-    rate: clamp((c / 13.5) ** 0.23, 0.78, 1.42),
     washiness,
     brightness,
     sustain,
-    pitch: shellFrequency(8),
+    pitch: frequencies[2 * BRANCHES]!,
     duration: clamp(sustain * 0.85, 1.2, 7),
     seed,
   };

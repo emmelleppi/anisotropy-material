@@ -1,14 +1,15 @@
 import type { AudioManager, PlayingSound } from '@audio/AudioManager';
 import type { AcousticModel, StrikeZone } from '@configurator/acoustics';
-import { decodeResiduals, renderStrike, SAMPLE_RATE, type Strike } from './synth';
-import type { RenderRequest, RenderResponse } from './synth.worker';
+import { fixedContact, type RenderRequest, renderRequest } from './comparison';
+import { decodeResiduals, SAMPLE_RATE, StrikeMemory } from './synth';
+import type { RenderResponse } from './synth.worker';
 
 /** A strike asked for before its sound is ready still plays if rendering took less than this. */
 const MAX_LATE_MS = 700;
 const MAX_VOICES = 4;
 const GROUP = 'cymbal';
 
-type Pending = { strike: Strike; asked: number };
+type Pending = RenderRequest & { asked: number };
 type PlaybackSession = { type: string };
 
 /**
@@ -25,6 +26,8 @@ export class CymbalVoice {
   private busy = false;
   private lastHit = -Infinity;
   private ringing = 0;
+  private memory: StrikeMemory | null = null;
+  private comparing = false;
   private take = 0;
   private readonly voices: PlayingSound[] = [];
   private waitingHit: { samples: Float32Array; asked: number } | null = null;
@@ -60,35 +63,70 @@ export class CymbalVoice {
     this.queued = this.pending = this.waitingHit = null;
     this.lastHit = -Infinity;
     this.ringing = this.take = 0;
+    this.memory = null;
   }
 
   setModel(model: AcousticModel): void {
+    this.stop();
+    this.model = model;
+  }
+
+  private stop(): void {
     this.cancelHits();
     // Do not let the previous configuration ring over a comparison strike.
     for (const voice of this.voices) voice.stop(0.045);
     this.voices.length = 0;
-    this.model = model;
+    this.comparing = false;
+  }
+
+  stopComparison(): void {
+    if (this.comparing) this.stop();
+  }
+
+  compare(
+    saved: AcousticModel,
+    side: 'A' | 'B',
+    zone: StrikeZone,
+    velocity: number,
+    match: boolean
+  ): void {
+    if (this.audio.isMuted || !this.model || document.hidden) return;
+    this.activate();
+    this.stop();
+    this.comparing = true;
+    const hit = {
+      asked: performance.now(),
+      strike: fixedContact(zone, velocity),
+      model: side === 'A' ? saved : this.model,
+      matchTo: match ? (side === 'A' ? this.model : saved) : undefined,
+    };
+    if (this.busy) this.queued = hit;
+    else this.render(hit);
   }
 
   strike(zone: StrikeZone, velocity: number, radius: number, angle: number, underside: boolean): void {
     if (this.audio.isMuted || !this.model) return;
+    this.stopComparison();
     // Called synchronously by pointerup. Waiting for the worker first would lose
     // user activation on WebKit, including after a phone call or screen lock.
     this.activate();
     const asked = performance.now();
     const ringing = this.ringing * Math.exp((-0.01382 * (asked - this.lastHit)) / this.model.sustain);
+    this.memory ??= new StrikeMemory(this.model);
+    const motion = this.memory.hit((asked - this.lastHit) / 1000, radius, angle, velocity);
     this.ringing = Math.min(2, ringing + velocity ** 2);
     this.lastHit = asked;
     const hit = {
       asked,
-      strike: { zone, velocity, radius, angle, underside, ringing, take: this.take++ },
+      model: this.model,
+      strike: { zone, velocity, radius, angle, underside, ringing, motion, take: this.take++ },
     };
     if (this.busy) this.queued = hit;
     else this.render(hit);
   }
 
   private readonly handleMute = (muted: boolean): void => {
-    this.cancelHits();
+    this.stop();
     if (muted) this.releaseSession();
     else this.activate();
   };
@@ -167,13 +205,12 @@ export class CymbalVoice {
   private render(hit: Pending): void {
     if (!this.model) return;
     if (!this.worker) {
-      this.play(renderStrike(this.model, hit.strike, SAMPLE_RATE, this.bank), hit.asked);
+      this.play(renderRequest(hit, this.bank), hit.asked);
       return;
     }
     this.busy = true;
     this.pending = hit;
-    const message: RenderRequest = { model: this.model, strike: hit.strike };
-    this.worker.postMessage(message);
+    this.worker.postMessage(hit);
   }
 
   private play(samples: Float32Array, asked: number): void {
@@ -187,7 +224,11 @@ export class CymbalVoice {
     const buffer = context.createBuffer(1, samples.length, SAMPLE_RATE);
     buffer.getChannelData(0).set(samples);
     this.audio.setBuffer('cymbal:hit', buffer);
-    const voice = this.audio.play('cymbal:hit', { group: GROUP, volume: 0.76, reverbSend: 0.1 });
+    const voice = this.audio.play('cymbal:hit', {
+      group: GROUP,
+      volume: 0.76,
+      reverbSend: this.comparing ? 0 : 0.1,
+    });
     this.audio.deleteBuffers('cymbal:hit');
     if (!voice) return;
     this.voices.push(voice);

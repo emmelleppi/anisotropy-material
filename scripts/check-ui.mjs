@@ -26,10 +26,14 @@ try {
   });
   await browser.addInitScript(() => {
     window.__strikes = 0;
+    window.__prints = [];
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {
       window.__strikes++;
       window.__peak = this.buffer.getChannelData(0).reduce((p, x) => Math.max(p, Math.abs(x)), 0);
+      window.__prints.push(
+        this.buffer.getChannelData(0).reduce((a, x, i) => a + (1 + (i % 37)) * Math.abs(x), 0)
+      );
       return start.apply(this, args);
     };
   });
@@ -96,6 +100,26 @@ try {
   const initial = await state();
   assert.equal(initial.open, 'true', 'The panel should start open on a wide screen');
   assert.equal(initial.unlabelled, 0, 'Every control needs a label');
+  const compare = (label) =>
+    browser.evaluate((label) => {
+      const section = document.querySelector('.panel__compare');
+      section.open = true;
+      const button = [...section.querySelectorAll('button')].find((b) => b.textContent === label);
+      if (!button || button.disabled) throw new Error(`Missing or disabled ${label}`);
+      button.click();
+    }, label);
+  const listen = async (label, ms = 550) => {
+    const count = await browser.evaluate(() => window.__prints.length);
+    await compare(label);
+    return browser.evaluate(
+      async (count, ms) => {
+        await new Promise((resolve) => setTimeout(resolve, ms));
+        return window.__prints.slice(count);
+      },
+      count,
+      ms
+    );
+  };
   assert.match(initial.summary, /18″ Crash/);
 
   // The panel sits on the right: the cymbal is centred in what is left, and still playable there
@@ -123,6 +147,26 @@ try {
   assert.ok(
     (await browser.evaluate(() => window.__peak)) < loud * 0.5,
     'Strike strength did not change playback'
+  );
+  await set('Strike strength', '90');
+  await compare('Save A');
+  await set('Finish', 'brilliant');
+  const [a] = await listen('Play A');
+  const [b] = await listen('Play B');
+  assert.ok(a > 0 && b > 0 && a !== b, 'Saved and current sounds must differ');
+  assert.deepEqual(await listen('Loop A/B', 3650), [a, b]);
+  await compare('Stop');
+  await set('Impact radius', 'bow');
+  assert.notEqual((await listen('Play A'))[0], a);
+  await compare('Replace A');
+  assert.deepEqual(await listen('Play A'), await listen('Play B'));
+  await compare('Loop A/B');
+  await set('Finish', 'traditional');
+  assert.equal(
+    await browser.evaluate(() =>
+      document.querySelector('.panel__compare [aria-pressed]').getAttribute('aria-pressed')
+    ),
+    'false'
   );
 
   await set('Type', 'China');

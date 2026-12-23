@@ -376,6 +376,27 @@ body {
   margin-bottom: 0;
 }
 
+.panel__compare > button {
+  width: 100%;
+  margin: 4px 0 12px;
+}
+
+.panel__compare .panel__button {
+  flex: 1;
+  min-height: 40px;
+  padding-inline: 5px;
+}
+
+.panel__compare [data-active="true"],
+.panel__compare [aria-pressed="true"] {
+  border-color: #d9b36c;
+  background: rgba(217, 179, 108, 0.2);
+}
+
+.panel__compare [role="status"] {
+  min-height: 1.4em;
+}
+
 /* Phones: a sheet along the bottom edge */
 @media (max-width: 759px) {
   .panel,

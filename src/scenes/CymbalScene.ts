@@ -104,7 +104,7 @@ export class CymbalScene implements SceneController {
       id: 'residuals',
       load: async (signal) => {
         try {
-          const response = await fetch(`${this.engine.settings.assetsBaseUrl}audio/residuals.bin`, {
+          const response = await fetch(`${this.engine.settings.assetsBaseUrl}audio/residuals.bin?v=2`, {
             signal,
           });
           return response.ok ? await response.arrayBuffer() : undefined;
@@ -280,6 +280,20 @@ export class CymbalScene implements SceneController {
     this.applySurface();
     this.voice?.setModel(deriveAcoustics(spec, this.shape, this.blows));
     this.backend.resetTemporalHistory();
+  }
+
+  compare(saved: CymbalSpec, side: 'A' | 'B', zone: StrikeZone, match: boolean): void {
+    this.voice?.compare(
+      deriveAcoustics(saved, deriveShape(saved)),
+      side,
+      zone,
+      this.strikeVelocity,
+      match
+    );
+  }
+
+  stopComparison(): void {
+    this.voice?.stopComparison();
   }
 
   private handleClick(): void {

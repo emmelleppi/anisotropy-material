@@ -79,6 +79,28 @@ try {
   }
   console.log(`${pairs} pairs · closest per field · bell / bow / edge · RMS band difference (dB)`);
   assert.deepEqual(failures, [], 'Nearly identical in all three zones');
+  // Keep the subtle edge response audible above the variation introduced
+  // by a different take at rest, without requiring every zone to change.
+  const spec = createSpec();
+  const ref = measure(spec)[2];
+  const model = deriveAcoustics(spec, deriveShape(spec));
+  const spread = Math.max(
+    ...[1, 2, 3, 4, 5].map((take) => {
+      const pcm = renderStrike(
+        model,
+        { zone: 'edge', radius: 0.97, angle: 0.65, velocity: 0.9, take },
+        SAMPLE_RATE,
+        bank
+      );
+      return distance(ref, envelope(pcm, SAMPLE_RATE));
+    })
+  );
+  console.log(`Edge · largest take difference ${spread.toFixed(2)} dB`);
+  for (const key of ['profile', 'taper', 'hammerDepth', 'hammerSize']) {
+    const score = distance(ref, measure({ ...spec, [key]: spec[key] + 0.1 })[2]);
+    console.log(`  ${key} +0.10 · ${score.toFixed(2)} dB`);
+    assert.ok(score > spread, `${key} change masked by take variation`);
+  }
 } finally {
   await vite.close();
 }

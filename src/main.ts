@@ -43,6 +43,8 @@ async function bootstrap(): Promise<void> {
       onView: (name) => scene.setView(name),
       onLayout: (x, y) => scene.setFrameShift(x, y),
       onToggleMute: () => engine.audio.toggleMute(),
+      onCompare: (saved, side, zone, match) => scene.compare(saved, side, zone, match),
+      onStopComparison: () => scene.stopComparison(),
       strikeVelocity: scene.strikeVelocity,
       onVelocity: (value) => {
         scene.strikeVelocity = value;

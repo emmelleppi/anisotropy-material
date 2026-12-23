@@ -9,6 +9,8 @@ let profile;
 let acoustics;
 let synth;
 let bank;
+let comparison;
+let hammer;
 
 before(async () => {
   vite = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' });
@@ -16,6 +18,8 @@ before(async () => {
   profile = await vite.ssrLoadModule('/src/configurator/profile.ts');
   acoustics = await vite.ssrLoadModule('/src/configurator/acoustics.ts');
   synth = await vite.ssrLoadModule('/src/audio/synth.ts');
+  comparison = await vite.ssrLoadModule('/src/audio/comparison.ts');
+  hammer = await vite.ssrLoadModule('/src/configurator/hammerResponse.ts');
   bank = synth.decodeResiduals(readFileSync('public/audio/residuals.bin').buffer);
 });
 
@@ -56,6 +60,39 @@ function powerAt(pcm, f) {
 }
 
 describe('deriveAcoustics', () => {
+  it('uses the coupled shell grids and covers all eight bending branches', () => {
+    const rows = JSON.parse(readFileSync('src/configurator/shellModes.json', 'utf8'));
+    const ratios = JSON.parse(readFileSync('src/configurator/shellSensitivity.json', 'utf8'));
+    assert.equal(rows.length, 256);
+    for (let i = 0; i < rows.length; i++) {
+      assert.equal(rows[i].length, 146);
+      assert.equal(rows[i][0] * 8 + rows[i][1], i);
+      assert.ok(rows[i].slice(2, 47).every((v) => v > 0 && Number.isFinite(v)));
+      assert.equal(ratios[i].length, 56);
+      assert.equal(ratios[i][4], 1);
+    }
+    const ratio = (profile) =>
+      modelOf('crash', { profile, weight: 'heavy' }).pitch / modelOf('crash', { profile }).pitch;
+    assert.ok(Math.abs(ratio(0) - ratio(1)) > 0.01);
+    assert.deepEqual([...modelOf('crash').bandRates], [1, 1, 1, 1]);
+  });
+
+  it('projects actual hammer marks onto individual modes and the strike location', () => {
+    const spec = specs.createSpec();
+    const shape = profile.deriveShape(spec);
+    const withDent = (r) =>
+      acoustics.deriveAcoustics(spec, shape, {
+        count: 1,
+        data: new Float32Array([r * shape.radius, 0, 0.011, 1, 1, 0]),
+        maxDepth: 0.0003,
+        radius: 0.011,
+      });
+    const inner = withDent(0.42),
+      outer = withDent(0.95);
+    assert.ok(hammer.dentDepth(outer.marks, 0.95, 0) > 0.00029);
+    assert.equal(hammer.dentDepth(outer.marks, 0.95, Math.PI), 0);
+    assert.notDeepEqual(frequencies(inner), frequencies(outer));
+  });
   it('changes shell branches independently with the geometry', () => {
     const branch = (model, m, n) => {
       for (let o = 0; o < model.modes.length; o += acoustics.MODE_STRIDE) {
@@ -205,8 +242,10 @@ describe('deriveAcoustics', () => {
 });
 
 describe('hybrid playback', () => {
-  it('loads seven recordings and rejects an incomplete download', () => {
-    assert.equal(bank?.length, 7 * 5 * synth.SAMPLE_RATE);
+  it('loads thirteen decomposed takes and rejects stale or incomplete downloads', () => {
+    assert.equal(bank?.length, 13 * (1440 + 5 * synth.SAMPLE_RATE + 64 * 470));
+    assert.equal(synth.decodeResiduals(new ArrayBuffer(bank.length + 4)), undefined);
+    assert.equal(synth.decodeResiduals(new ArrayBuffer(840000)), undefined);
     assert.equal(synth.decodeResiduals(new ArrayBuffer(16)), undefined);
   });
   const hit = (patch, spec = {}) =>
@@ -239,6 +278,48 @@ describe('hybrid playback', () => {
     assert.ok(distance(bow, hit({ take: 1 })) > 0.001);
     assert.ok(distance(bow, hit({ ringing: 1 })) > 0.0001);
     assert.deepEqual(bow, hit({}));
+  });
+  it('tracks the phase and position of previous hits and forgets decayed modes', () => {
+    const model = modelOf('crash');
+    const memory = new synth.StrikeMemory(model);
+    const rest = memory.hit(Infinity, 0.97, 0.2, 0.9);
+    assert.ok(rest.every((x) => x === 0));
+    const motion = memory.hit(0.08, 0.97, 0.2, 0.9);
+    assert.ok(motion.some((x) => Math.abs(x) > 0.05));
+    assert.ok(distance(hit({ motion }), hit({})) > 0.0001);
+    const elsewhere = new synth.StrikeMemory(model);
+    elsewhere.hit(Infinity, 0.12, 0.2, 0.9);
+    assert.notDeepEqual(elsewhere.hit(0.08, 0.97, 0.2, 0.9), motion);
+    assert.ok(memory.hit(25, 0.97, 0.2, 0.9).every((x) => x === 0));
+  });
+
+  it('isolates the transient, tonal layer and stochastic wash', () => {
+    const track = 1440 + 5 * synth.SAMPLE_RATE + 64 * 470;
+    const model = modelOf('crash');
+    const render = (data) =>
+      synth.renderStrike(model, { zone: 'edge', velocity: 0.9 }, synth.SAMPLE_RATE, data);
+    const base = render(bank);
+    for (const [a, b] of [
+      [0, 1440],
+      [1440, 121440],
+      [121440, track],
+    ]) {
+      const muted = bank.slice();
+      muted.fill(0, a, b);
+      assert.ok(distance(base, render(muted)) > 0.001);
+    }
+  });
+  it('matches loudness by attenuating the louder voice at a repeatable point', () => {
+    const strike = comparison.fixedContact('edge', 0.9);
+    const a = modelOf('crash'),
+      b = modelOf('ride', { weight: 'heavy' });
+    const play = (model, matchTo) => comparison.renderRequest({ model, matchTo, strike }, bank);
+    const energy = comparison.weightedEnergy;
+    const target = Math.min(energy(play(a)), energy(play(b)));
+    assert.ok(target > 0);
+    assert.ok(Math.abs(energy(play(a, b)) / target - 1) < 1e-5);
+    assert.ok(Math.abs(energy(play(b, a)) / target - 1) < 1e-5);
+    assert.deepEqual(play(a), play(a));
   });
   it('changes the hybrid crash with alloy, weight and dynamics', () => {
     const strike = { radius: 0.97, zone: 'edge' };

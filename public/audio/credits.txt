@@ -3,6 +3,8 @@ Mendeley Data, V1. https://doi.org/10.17632/9tytvdxd24.1
 Creative Commons Attribution 4.0 International: https://creativecommons.org/licenses/by/4.0/
 18-inch B20 (3.wav), B10 (7.wav) and undamaged B8 (6.wav) crashes, AKG C414, environment 1.
 Adapted for the three crash layers in residuals.bin and mixed with synthesised modes.
+Takes 1–10 of each instrument inform the time-varying EQ, level and impact
+corrections in crashFit.json. Takes 11–15 are used for comparison.
 Listening test: recording.wav is B20 take 11; hybrid.wav uses take 3 in the model.
 Both are four-second mono excerpts resampled to 24 kHz, faded and RMS-matched.
 surface.wav uses the same hybrid model and B20 take 3. Four strikes with identical
@@ -12,7 +14,9 @@ finishes with traditional cuts on both faces. Each strike fades before the next.
 Big Rusty Drums 1.100 — Karoryfer Samples, rendered as one-shots by Intuzu LLC for Audizer.
 https://audizer.com/free-drum-kits/big-rusty/
 CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
-Ride, Ride Bell, China and Crash (hard).
+Ride, Ride Bell, China, Crash and Open Hat (soft and hard).
 
 Changes to both sources: onset alignment, mono conversion, resampling, filtering,
-level adjustment, trimming, fade and logarithmic encoding. See scripts/assets/bake_audio.py.
+level adjustment, trimming, fade and logarithmic encoding. Impacts, tonal
+waveforms and spectral envelopes are separated for resynthesis with new
+phases and configuration-dependent decay. See scripts/assets/bake_audio.py.
