@@ -1,4 +1,4 @@
-import { acousticMatch, type SoundEngine, soundEngine } from '@configurator/acousticMatch';
+import { acousticMatch, matchPresets, type SoundEngine, soundEngine } from '@configurator/acousticMatch';
 import type { StrikeZone } from '@configurator/acoustics';
 import type { ConfiguratorStore } from '@configurator/ConfiguratorStore';
 import { type CymbalSpec, createSpec, MAX_SEED } from '@configurator/CymbalSpec';
@@ -339,12 +339,32 @@ export class ConfiguratorPanel {
     let saved: CymbalSpec | undefined;
     let savedEngine: SoundEngine = 'hybrid';
     const engine = el('select');
-    const names = { hybrid: 'Hybrid', neural: 'Neural · beta', matched: 'Neural · B8 match' };
+    const names = { hybrid: 'Hybrid', neural: 'Neural · beta', matched: 'Neural · match' };
     for (const [key, label] of Object.entries(names)) engine.append(new Option(label, key));
     engine.value = options.sound;
     const mode = () => soundEngine(engine.value);
     const reference = el('a', 'panel__caption');
     reference.style.color = 'inherit';
+    const preset = el('select');
+    preset.append(new Option('Custom', ''));
+    preset.options[0]!.disabled = true;
+    for (const type of ['crash', 'ride', 'splash', 'china'] as const) {
+      const group = el('optgroup');
+      group.label = CYMBAL_TYPES[type].label;
+      const entries = matchPresets.filter((p) => p.spec.type === type);
+      entries.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+      for (const entry of entries) group.append(new Option(entry.name, entry.id));
+      preset.append(group);
+    }
+    const presetField = this.field('Reference preset', preset);
+    preset.addEventListener(
+      'change',
+      () => {
+        const entry = matchPresets.find((p) => p.id === preset.value);
+        if (entry) this.store.update(entry.spec);
+      },
+      { signal: this.listeners.signal }
+    );
     engine.addEventListener('change', () => {
       options.onSound(mode());
       refresh(this.store.spec);
@@ -412,12 +432,25 @@ export class ConfiguratorPanel {
     const refresh = (spec: CymbalSpec) => {
       this.stopComparison();
       reference.hidden = mode() !== 'matched';
+      presetField.hidden = reference.hidden;
       if (!reference.hidden) {
         const target = acousticMatch(spec);
-        reference.href = target ? `/audio/paiste/?model=${target.eq.id}` : '/audio/paiste/';
-        reference.textContent = target
-          ? `Edge EQ: ${target.eq.id} · ${Math.round(target.mix * 100)}% mix · Listen`
-          : 'No B8 match · using Neural. Browse presets';
+        preset.value = target?.mix === 1 ? target.eq.id : '';
+        reference.removeAttribute('href');
+        if (target) {
+          const { eq, mix } = target;
+          const zones = eq.bow ? 'Bell, bow & edge' : 'Edge';
+          const label = eq.model ? `Zildjian ${eq.model}` : `Paiste ${eq.id}`;
+          reference.textContent = `${zones} EQ: ${label} · ${Math.round(mix * 100)}% mix`;
+          if (eq.model) {
+            reference.textContent += ' · Estimated build';
+          } else {
+            reference.href = `/audio/paiste/?model=${eq.id}`;
+            reference.textContent += ' · Listen';
+          }
+        } else {
+          reference.textContent = 'No close match · using Neural';
+        }
       }
       a.disabled = b.disabled = loop.disabled = !saved || this.muted;
       if (!saved) {
@@ -475,7 +508,7 @@ export class ConfiguratorPanel {
     );
     const field = this.field('Sound engine', engine);
     field.append(reference);
-    return [field, section];
+    return [field, presetField, section];
   }
 
   private footer(options: ConfiguratorPanelOptions): HTMLElement {

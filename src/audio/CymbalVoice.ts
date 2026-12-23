@@ -5,7 +5,7 @@ import { fixedContact, type RenderRequest, renderRequest } from './comparison';
 import { decodeResiduals, SAMPLE_RATE, StrikeMemory } from './synth';
 import type { RenderResponse } from './synth.worker';
 
-/** A strike asked for before its sound is ready still plays if rendering took less than this. */
+/** Discard late live strikes to avoid playing a backlog. */
 const MAX_LATE_MS = 700;
 const MAX_VOICES = 4;
 const GROUP = 'cymbal';
@@ -234,7 +234,10 @@ export class CymbalVoice {
   }
 
   private play(samples: Float32Array, asked: number): void {
-    if (this.audio.isMuted || document.hidden || performance.now() - asked >= MAX_LATE_MS) return;
+    // A loudness-matched A/B request renders two sounds and can exceed this
+    // deadline on mobile. Switching sides or editing already cancels it.
+    if (this.audio.isMuted || document.hidden) return;
+    if (!this.comparing && performance.now() - asked >= MAX_LATE_MS) return;
     const context = this.audio.context;
     if (!context || samples.length === 0) return;
     if (context.state !== 'running') {

@@ -75,14 +75,29 @@ export function matchResponse(
   reference: NonNullable<AcousticModel['reference']>,
   rate: number,
   velocity: number,
-  edge: number
+  edge: number,
+  bell = 0
 ): void {
   const { eq, mix } = reference;
-  const hard = Math.max(0, Math.min(1, (velocity - 0.25) / (eq.hardVelocity - 0.25)));
+  const soft = eq.softVelocity ?? 0.25;
+  const hard = Math.max(0, Math.min(1, (velocity - soft) / (eq.hardVelocity - soft)));
+  const levelAt = (curve: typeof eq.bow, i: number, j: number) => {
+    if (!curve) return 0;
+    const lo = curve.soft[i]![j]!;
+    const hi = curve.hard[i]![j]!;
+    const mid = curve.middle?.[i]?.[j];
+    if (mid === undefined) return lo * (1 - hard) + hi * hard;
+    return hard < 0.5 ? lo + (mid - lo) * 2 * hard : mid + (hi - mid) * (2 * hard - 1);
+  };
   const times = [0.03, 0.13, 0.35, 0.75, 1.4, 2.15];
   const boundaries = [250, 500, 1000, 2000, 4000, 6000];
   const gains = eq.hard.map((row, i) => {
-    const db = row.map((v, j) => eq.soft[i]![j]! * (1 - hard) + v * hard);
+    const db = row.map(
+      (_, j) =>
+        levelAt(eq, i, j) * edge +
+        levelAt(eq.bow, i, j) * (1 - edge - bell) +
+        levelAt(eq.bell, i, j) * bell
+    );
     return Float32Array.from({ length: HOP + 1 }, (_, k) => {
       const hz = (k * rate) / N;
       let level = db[0]!;
@@ -90,7 +105,7 @@ export function matchResponse(
         const t = Math.max(0, Math.min(1, (hz / boundaries[j]! - 0.88) / 0.24));
         level += (db[j + 1]! - db[j]!) * t;
       }
-      return 10 ** ((level * mix * edge) / 20);
+      return 10 ** ((level * mix) / 20);
     });
   });
   const source = out.slice();

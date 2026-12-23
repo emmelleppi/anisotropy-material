@@ -124,7 +124,7 @@ export const CYMBAL_TYPES: Record<CymbalType, CymbalTypeInfo> = {
   crash: {
     label: 'Crash',
     minDiameter: 14,
-    maxDiameter: 20,
+    maxDiameter: 22,
     flange: 0,
     defaults: {
       diameter: 18,

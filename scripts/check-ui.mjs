@@ -27,6 +27,15 @@ try {
   await browser.addInitScript(() => {
     window.__strikes = 0;
     window.__prints = [];
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message, ...args) {
+      if (message?.matchTo && window.__slowComparison) {
+        window.__slowComparison = false;
+        setTimeout(() => send.call(this, message, ...args), 750);
+        return;
+      }
+      return send.call(this, message, ...args);
+    };
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {
       window.__strikes++;
@@ -210,8 +219,9 @@ try {
     `Reset left ${reset.search}`
   );
 
-  await browser.open(`${serverUrl(server)}?sound=matched&strength=25&alloy=b8&weight=light&dpr=1`);
+  await browser.open(`${serverUrl(server)}?sound=matched&strength=25&dpr=1`);
   await browser.waitReady();
+  await set('Reference preset', 'innovations');
   assert.ok(
     await browser.evaluate(() =>
       document.querySelector('.panel__field a').href.includes('model=innovations')
@@ -224,6 +234,28 @@ try {
   assert.ok(matched > 0 && dry > 0 && matched !== dry);
   assert.deepEqual(await listen('Play A'), [matched]);
   assert.ok((await browser.evaluate(() => window.__peak)) < 0.35);
+  await set('Sound engine', 'matched');
+  await set('Reference preset', '572221');
+  assert.match((await state()).summary, /22″ Crash/);
+  await set('Reference preset', '142867');
+  assert.match((await state()).summary, /20″ Ride/);
+  const search = (await state()).search;
+  assert.ok(search.includes('sound=matched') && search.includes('strength=25'));
+  await browser.open(`${serverUrl(server)}${search}`);
+  await browser.waitReady();
+  assert.equal(
+    await browser.evaluate(() => document.querySelector('option[value="142867"]').selected),
+    true
+  );
+  await set('Impact radius', 'bell');
+  await compare('Save A');
+  await set('Sound engine', 'neural');
+  await browser.evaluate(() => {
+    window.__slowComparison = true;
+  });
+  const [bell] = await listen('Play A', 1400);
+  const [plain] = await listen('Play B');
+  assert.ok(bell > 0 && plain > 0 && bell !== plain);
   assert.deepEqual(browser.errors, [], `Console errors:\n${browser.errors.join('\n')}`);
   console.log('[check:ui] all passed.');
 } catch (error) {

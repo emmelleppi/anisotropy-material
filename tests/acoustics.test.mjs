@@ -279,10 +279,61 @@ describe('hybrid playback', () => {
       );
       const nearby = modelOf(spec.type, { ...spec, profile: spec.profile + 0.1 });
       assert.ok(nearby.reference.mix < 1 && nearby.reference.mix > 0.95);
-      assert.equal(modelOf(spec.type, { ...spec, alloy: 'b20' }).reference, undefined);
+      assert.equal(modelOf(spec.type, { ...spec, alloy: 'b15' }).reference, undefined);
     }
-    const ride = modelOf('ride', { alloy: 'b8' });
+    const ride = modelOf('ride', { alloy: 'b12' });
     assert.deepEqual(play(ride, 'edge', 'matched'), play(ride, 'edge', 'neural'));
+  });
+  it('resolves every Zildjian SKU from the physical controls alone', async () => {
+    const { specFromQuery } = await vite.ssrLoadModule('/src/configurator/urlState.ts');
+    const { acousticMatch } = await vite.ssrLoadModule('/src/configurator/acousticMatch.ts');
+    const measured = JSON.parse(readFileSync('scripts/assets/zildjianLevels.json', 'utf8'));
+    const curves = JSON.parse(readFileSync('src/configurator/zildjianEQ.json', 'utf8'));
+    assert.equal(new Set(curves.map((eq) => eq.id)).size, 93);
+    assert.equal(curves.length, measured.length);
+    for (const eq of curves) {
+      const item = measured.find((m) => m.id === eq.id);
+      const spec = specFromQuery(eq.query);
+      assert.equal(item.model, eq.model);
+      assert.equal(item.type, spec.type);
+      assert.equal(item.diameter, spec.diameter);
+      const match = acousticMatch(spec);
+      assert.equal(match.eq.id, eq.id);
+      assert.equal(match.mix, 1);
+      assert.equal(Boolean(eq.bell && eq.bow), spec.type === 'ride');
+      for (const zone of item.zones) {
+        const curve = zone === 'edge' ? eq : eq[zone];
+        for (const layer of [curve.soft, curve.hard, ...(curve.middle ? [curve.middle] : [])]) {
+          assert.equal(layer.length, 6);
+          assert.ok(
+            layer.every(
+              (row) => row.length === 7 && row.every((x) => Number.isFinite(x) && Math.abs(x) <= 18)
+            )
+          );
+        }
+      }
+    }
+  });
+  it('applies ride EQ across the top only and keeps crash bells dry', async () => {
+    const { matchPresets } = await vite.ssrLoadModule('/src/configurator/acousticMatch.ts');
+    for (const id of ['142867', '158833']) {
+      const { spec } = matchPresets.find((p) => p.id === id);
+      const model = modelOf(spec.type, spec);
+      for (const zone of ['bell', 'bow', 'edge']) {
+        const play = (engine, underside = false) =>
+          synth.renderStrike(
+            model,
+            { ...comparison.fixedContact(zone, 0.55), engine, underside },
+            synth.SAMPLE_RATE,
+            bank
+          );
+        const pcm = play('matched');
+        assert.ok(pcm.every((x) => Number.isFinite(x) && Math.abs(x) <= 0.85));
+        if (spec.type === 'ride' || zone === 'edge') assert.ok(distance(pcm, play('neural')) > 0.001);
+        else assert.deepEqual(pcm, play('neural'));
+        assert.deepEqual(play('matched', true), play('neural', true));
+      }
+    }
   });
   it('reproduces the quantized PyTorch decoder for an interpolated articulation', async () => {
     const { neuralPower } = await vite.ssrLoadModule('/src/audio/neuralWash.ts');

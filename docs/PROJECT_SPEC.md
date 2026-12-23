@@ -20,7 +20,7 @@ Valori estetici approvati: `src/scenes/sceneConfig.ts`. Non si toccano durante r
 - [x] **Fase 2 — Materiale "da fabbrica"**: lega, martellatura, tornitura e finitura guidano un `NodeMaterial` con mappe di dettaglio (`src/scenes/cymbal/material.ts`, `hammerBake.ts`, `src/configurator/hammering.ts`, `surface.ts`). Rimandati: finitura dual come preset, velatura colorata, lacca trasparente, iridescenza da diffrazione, area light LTC.
 - [ ] **Fase 3 — UI del configuratore** (in corso): prima versione semplice in `src/ui/ConfiguratorPanel.ts`, con controlli HTML nativi nell'ordine di fabbrica, viste, audio on/off, copia link e reset. Il piatto viene ricentrato nell'area lasciata libera dal pannello (`CymbalScene.setFrameShift`). Mancano: direzione visiva, preset, transizioni di camera, anteprime delle opzioni, testi in italiano.
 - [ ] Fase 4 — Contesto ed extra. Asta modellata in Blender da `scripts/assets/build_stand.py`: filettatura elicoidale M8, farfalla con alette sagomate, feltri, snodo dentato, collari, doppie gambe in lamiera con perni e piedini rigati. `top` e `seat` seguono il foro e il tubo entra in `base`. L'asta resta ferma mentre il piatto oscilla. `mount.ts` combina l'occlusione per vertice con la luce diffusa dello studio (`studioIrradiance`) e i riflessi del cromo. `floor.ts` disegna assi satinate, ombre analitiche di piatto, asta e gambe, riflesso del piatto e giunti sfocati. Mancano: hi-hat a coppia, fori, rivetti, marcature.
-- [x] **Fase 5 — Suono**: sintesi ibrida dal punto di contatto, dalla forza e dalla configurazione. Il colpo o la riattivazione del suono richiedono la sessione `playback` se disponibile e sbloccano Web Audio sul gesto, con un secondo tentativo a `touchend`. La riproduzione attende lo stato `running`; i colpi in ritardo di oltre 700 ms vengono scartati. Rimandati: fori, hi-hat chiuso e regolazione del volume. Restano da verificare la resa a orecchio e l'uscita su un iPhone fisico.
+- [x] **Fase 5 — Suono**: sintesi ibrida dal punto di contatto, dalla forza e dalla configurazione. Il colpo o la riattivazione del suono richiedono la sessione `playback` se disponibile e sbloccano Web Audio sul gesto, con un secondo tentativo a `touchend`. La riproduzione attende lo stato `running`; il limite di 700 ms vale per i colpi dal vivo. I confronti A/B con volume compensato possono richiedere più tempo per sintetizzare entrambi i piatti; una nuova richiesta annulla la precedente. Rimandati: fori, hi-hat chiuso e regolazione del volume. Restano da verificare la resa a orecchio e l'uscita su un iPhone fisico.
 - [ ] Fase 6 — Hardening e rilascio
 
 ## Idea guida
@@ -62,7 +62,7 @@ Unità reali (metri, grammi), così pesi e spessori sono verificabili.
 | Parametro | Range | Note |
 |---|---|---|
 | Tipo | splash, hi-hat, crash, ride, china | fissa default e limiti degli altri parametri |
-| Diametro | splash 6–12", hi-hat 13–15", crash 14–20", ride 18–24", china 12–22" | |
+| Diametro | splash 6–12", hi-hat 13–15", crash 14–22", ride 18–24", china 12–22" | |
 | Classe di peso | 7 classi, da extra light a extra heavy | 20": 1570 g → oltre 2892 g; scala con r² |
 | Campana | diametro 10–14 cm su ride, altezza 1,1–1,7 cm; forma (tonda, piatta, a cono per china); assente (flat ride) | giunzione campana-arco da spigolo netto a raccordo morbido |
 | Profilo | altezza dell'arco 2,2–5,1 cm (misure su ride) | basso / medio / alto |
@@ -197,7 +197,27 @@ Ha sostituito tutte le texture ereditate. Come è realizzato:
 
 Lo scarto misura i livelli relativi al massimo di ciascun segnale, con soglia −50 dB. STFT a 24 kHz, finestra Hann di 20 ms, passo 10 ms. Bande delimitate da 100, 250, 500, 1.000, 2.000, 4.000, 6.000 e 10.000 Hz; intervalli fra 0, 60, 200, 500, 1.000, 1.800 e 2.500 ms. Si minimizza lo scarto quadratico rispetto alle mediane per dinamica. Media dei sette scarti RMS sulle riprese pari: 14,10 dB con le specifiche di base, 12,70 dB dopo la ricerca, 4,52 dB con l'EQ. [Misure per dinamica](../public/audio/paiste/matches.json). I valori comprendono differenze di microfono, ambiente e gesto. Nessuna inferenza causale sulla singola lavorazione o verifica su esemplari nuovi.
 
-**Neural · B8 match** (`?sound=matched`) applica al segnale Neural la differenza residua in dB, limitata a ±18 dB e interpolata per tempo, frequenza e forza. Sul China si dispone solo di FF. La correzione si attenua verso il centro e allontanandosi dal preset secondo una distanza euristica. Richiede stesso tipo, B8 e stessa condizione di tornitura superiore (presente o assente). Fuori zona o sulla faccia inferiore rimane Neural. `strength` memorizza la forza percentuale, intera fra 10 e 100. Hybrid resta predefinito.
+**Neural · match** (`?sound=matched`) applica al segnale Neural la differenza residua in dB, limitata a ±18 dB e interpolata per tempo, frequenza e forza. Sul China si dispone solo di FF. Per i quattro Paiste la correzione si attenua verso il centro. `strength` memorizza la forza percentuale, intera fra 10 e 100. Hybrid resta predefinito.
+
+### Calibrazione Zildjian
+
+Analisi autorizzata dei colpi selezionabili nel lettore [Thomann Cymbot](https://www.thomannmusic.com/social_cymbot.html): 52 Crash, 30 Ride e 11 Splash Zildjian. Copertura limitata al catalogo del lettore, senza China né hi-hat Zildjian. Ogni voce di `scripts/assets/zildjianLevels.json` riporta l'articolo Thomann, il percorso su `https://www.thomann.it/`, il nome, il tipo, il diametro e le misure aggregate. Per [572221](https://www.thomann.it/zildjian_22_k_series_paper_thin_crash.htm) prevalgono i 22″ del nome e del percorso sui 21″ del campo `size`. Nessun file audio Cymbot nel progetto, nessuna richiesta a Thomann a runtime. Le reti, la banca CYM2 e le registrazioni di ascolto rimangono invariate.
+
+1. **Misure**. 1.860 colpi distinti, verificati per modello, dinamica, zona e durata: 277 di bordo, 1.494 sull'arco e 89 sulla campana. Per i Ride si usa la media in dB delle posizioni sull'arco per dinamica. Escluse le tracce aggiuntive non selezionabili nello stesso lettore (tre per ciascuno degli articoli 295733, 430944, 248163). Livelli relativi al massimo, in decimi di dB, con le stesse bande e finestre temporali del confronto Paiste; soglia di inizio al 2% del picco con 1 ms di anticipo, analisi del lettore a 48 kHz, Hann 20 ms, passo 10 ms, FFT 1.024. Le intensità Cymbot 1, 5 e 9 vengono associate per ipotesi a 20%, 55% e 90%.
+2. **Costruzione stimata**. Lega per serie: [I Family B8](https://www.thomann.it/zildjian_16_i_family_crash_medium_thin.htm), [Planet Z ottone](https://www.thomann.it/zildjian_16_planet_z_crash.htm), B20 per gli altri. Nome e famiglia guidano le ipotesi di peso, finitura, disposizione dei colpi e tornitura. `scripts/assets/match_zildjian.py` confronta 18 combinazioni per articolo (tre profili × tre coppie densità/profondità × due torniture), scegliendo il minimo errore disponibile fra i preset ancora liberi in ordine di articolo. I 93 URL identificano il preset con i soli parametri fisici. Peso effettivo, martellatura e solchi degli esemplari sono ignoti; fori EFX, campane fuori scala e finiture miste sono approssimati.
+3. **Verifica**. La ricerca usa le dinamiche 1 e 9, solo 9 dove manca 1 (158833 e campana 175858). Il confronto sulla dinamica 5 usa il renderer del configuratore prima di aggiungere questo livello alle curve finali. Per 418657 manca il bordo a 5: si mantiene l'interpolazione. La verifica riguarda una forza diversa sullo stesso piatto, senza misurare la generalizzazione a nuovi esemplari.
+4. **Riproduzione**. In `Reference preset` si carica la configurazione completa. Dopo le modifiche, `acousticMatch` sceglie il riferimento più vicino fra i 97 preset con uguale tipo, lega e presenza di tornitura superiore. La distanza euristica considera diametro, peso, campana, profilo, rastremazione, martellatura, tornitura e finitura; l'EQ si attenua fino a zero e può cambiare riferimento. I Ride interpolano campana, arco e bordo secondo il punto colpito. Crash e Splash hanno solo il bordo. Fuori zona, sulla faccia inferiore o senza riferimenti compatibili rimane Neural.
+
+Scarti RMS medi in dB sui livelli relativi della dinamica 5, per coppia modello/zona. L'ultima colonna conta i casi in cui l'EQ migliora la sola configurazione stimata.
+
+| Zona | Specifiche iniziali | Lavorazioni stimate | Con EQ | Migliorati |
+|---|---:|---:|---:|---:|
+| Bordo | 8,76 | 7,71 | 3,38 | 92/92 |
+| Arco | 6,97 | 6,54 | 3,17 | 28/30 |
+| Campana | 8,30 | 8,21 | 4,52 | 29/30 |
+| Totale | 8,32 | 7,58 | 3,56 | 149/152 |
+
+Il guadagno principale viene dall'EQ. La misura riguarda l'inviluppo spettrale nei primi 2,5 s: non valuta il realismo percepito, il timbro della coda completa o il contributo causale di ogni lavorazione.
 
 ## Fase 6 — Hardening e rilascio
 

@@ -17,7 +17,8 @@ try {
   const bank = decodeResiduals(readFileSync('public/audio/residuals.bin').buffer);
   assert.ok(bank);
   const directory = process.argv[2];
-  const { candidates, velocities, eq } = await json(process.stdin);
+  const { candidates, velocities, zones = ['edge'], eq, corrections } = await json(process.stdin);
+  const contacts = zones.flatMap((zone) => velocities.map((v) => fixedContact(zone, v)));
   const results = candidates.map((patch, i) => {
     const spec = normalizeSpec(patch);
     for (const [k, v] of Object.entries(patch)) assert.equal(spec[k], v, k);
@@ -25,11 +26,12 @@ try {
     assert.deepEqual(specFromQuery(query), spec);
     const shape = deriveShape(spec);
     const model = deriveAcoustics(spec, shape);
-    if (eq) model.reference = { eq, mix: 1 };
-    for (const [j, velocity] of velocities.entries()) {
+    const response = corrections?.[i] ?? eq;
+    if (response) model.reference = { eq: response, mix: 1 };
+    for (const [j, contact] of contacts.entries()) {
       const pcm = renderStrike(
         model,
-        { ...fixedContact('edge', velocity), engine: eq ? 'matched' : 'neural' },
+        { ...contact, engine: response ? 'matched' : 'neural' },
         SAMPLE_RATE,
         bank
       );

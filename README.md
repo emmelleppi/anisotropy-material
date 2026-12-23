@@ -29,9 +29,15 @@ pnpm check:audio /path/crash-dataset.zip --drums /path/big-rusty-wav.zip --expor
 
 Per ripetere la verifica su due kit esterni aggiungi `--unseen /path/unruly-snares-wav.zip --unseen /path/virtuosity-jazz-wav.zip` a `check:audio` ([Unruly](https://audizer.com/free-drum-kits/unruly-snares/), [Virtuosity Jazz](https://audizer.com/free-drum-kits/virtuosity-jazz/)). Per verificare Neural senza archivi usa `pnpm check:parameters --neural` e `pnpm check:strike --neural`.
 
+### 93 preset Zildjian
+
+Apri il [configuratore con Neural · match](https://cymbals.emmelleppi.me/?view=top&sound=matched). In **Reference preset** scegli un modello, poi suona il bordo o, per i Ride, anche l'arco e la campana. In **Compare sounds** salva A, passa a **Neural · beta** e alterna A e B per sentire l'effetto della calibrazione. I controlli delle lavorazioni sono stime modificabili. Fuori dalle configurazioni compatibili il suono torna a Neural.
+
+`pnpm match:zildjian` ripete la ricerca e la verifica dai livelli spettrali aggregati in `scripts/assets/zildjianLevels.json` (ambiente di `bake:audio`, senza registrazioni o rete). Con `--export` rigenera `src/configurator/zildjianEQ.json`. [Metodo e limiti](docs/PROJECT_SPEC.md#calibrazione-zildjian).
+
 ### Confronto con quattro piatti Paiste
 
-[Ascolta le registrazioni e apri i preset](https://cymbals.emmelleppi.me/audio/paiste/?model=innovations). Il confronto separa le specifiche di base, le lavorazioni stimate e la correzione timbrica **Neural · B8 match**. I link conservano il motore (`sound=matched`) e la forza (`strength=10`…`100`). In **Compare sounds** salva A, passa a **Neural · beta** e confronta sul bordo per isolare l'effetto dell'EQ.
+[Ascolta le registrazioni e apri i preset](https://cymbals.emmelleppi.me/audio/paiste/?model=innovations). Il confronto separa le specifiche di base, le lavorazioni stimate e la correzione timbrica **Neural · match**. I link conservano il motore (`sound=matched`) e la forza (`strength=10`…`100`). In **Compare sounds** salva A, passa a **Neural · beta** e confronta sul bordo per isolare l'effetto dell'EQ.
 
 Per ripetere la ricerca offline usa `pnpm match:paiste /path/to/salamander-drumkit/Samples` (Python, NumPy, FFmpeg e ambiente di `bake:audio`). Aggiungi `--export` per rigenerare `src/configurator/matchEQ.json`, gli estratti e le misure in `public/audio/paiste/`. La [revisione di Salamander Drumkit](https://github.com/studiorack/salamander-drumkit/tree/8b6faa8847b4c02f4b5dd42c1836c28ffbe89d33) contiene i FLAC `crash1_OH_*`, `crash2_OH_*`, `china2_OH_*` e `splash1_OH_*`. [Metodo, vincoli e fonti delle specifiche](docs/PROJECT_SPEC.md#confronto-paiste).
 

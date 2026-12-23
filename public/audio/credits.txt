@@ -55,3 +55,12 @@ are synthesized by the configurator. No Salamander recordings are in
 the runtime sample bank. No official Paiste sound files were used.
 Instrument names identify the recorded cymbals. Independent experiment,
 not affiliated with or endorsed by Paiste.
+
+Zildjian reference presets — Thomann Cymbot
+https://www.thomannmusic.com/social_cymbot.html
+Authorized acoustic analysis of 1,860 strikes across 93 Zildjian models and
+sizes. The configurator uses derived EQ curves only. No Cymbot recordings
+are distributed, sampled during playback or used to train the neural networks.
+Thomann article numbers identify the sources in scripts/assets/zildjianLevels.json.
+Manufacturing settings are estimates. This independent project is not
+affiliated with or endorsed by Thomann or Zildjian.

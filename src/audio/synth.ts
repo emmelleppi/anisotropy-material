@@ -253,8 +253,13 @@ export function renderStrike(
   if (bank && !strike.skipFit) applyFit(out, model, edge, sampleRate);
   if (weights && neural && !strike.skipResponse) {
     shapeResponse(out, weights, sampleRate);
-    if (strike.engine === 'matched' && model.reference && edge > 0 && !strike.underside) {
-      matchResponse(out, model.reference, sampleRate, velocity, edge);
+    if (
+      strike.engine === 'matched' &&
+      model.reference &&
+      (edge > 0 || model.reference.eq.bow) &&
+      !strike.underside
+    ) {
+      matchResponse(out, model.reference, sampleRate, velocity, edge, bell);
       // The zero-phase filter can move the impact into the first sample.
       for (let i = 0; i < 5; i++) out[i]! *= i / 5;
     }
