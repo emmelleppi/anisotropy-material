@@ -233,6 +233,8 @@ export class CymbalScene implements SceneController {
   }
 
   private buildGeometry(): THREE.BufferGeometry {
+    // The local origin is at rim height. Rock about the mounting hole on the stand.
+    this.root.pivot = new THREE.Vector3(0, this.shape.height(this.shape.holeRadius), 0);
     const detail = this.engine.capabilities.isMobile
       ? SCENE_CONFIG.cymbal.mobileDetail
       : SCENE_CONFIG.cymbal.desktopDetail;

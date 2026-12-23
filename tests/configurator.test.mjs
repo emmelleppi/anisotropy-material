@@ -56,6 +56,31 @@ describe('strike motion', () => {
     assert.equal(peak(strike(thin, 1, 0.5)), rim / 2);
   });
 
+  it('keeps the hole centred on the stand through rebounds and bell changes', async () => {
+    const { CymbalScene } = await vite.ssrLoadModule('/src/scenes/CymbalScene.ts');
+    const store = new ConfiguratorStore({ type: 'ride', diameter: 22 });
+    const engine = { capabilities: { isMobile: true }, motion: { prefersReducedMotion: false } };
+    const scene = new CymbalScene(engine, { resetTemporalHistory() {} }, store);
+    scene.mesh = new geometry.CymbalMesh(scene.buildGeometry(), null, scene.motion.bend);
+    scene.root.add(scene.mesh);
+    store.onChange.add((next, prev) => scene.handleChange(next, prev));
+    for (const patch of [{}, { bellHeight: 1, profile: 1 }, { bellShape: 'none' }]) {
+      store.update(patch);
+      const plate = profile.deriveShape(store.spec);
+      const centre = new Vector3(0, plate.height(plate.holeRadius), 0);
+      scene.motion.hit(plate, plate.radius, 0, 1, false);
+      for (let frame = 0; frame < 90; frame++) {
+        if (frame === 12) scene.motion.hit(plate, plate.radius, Math.PI / 2, 1, true);
+        scene.updateMotion(1 / 60);
+        const world = scene.mesh.localToWorld(centre.clone());
+        assert.ok(world.distanceTo(centre) < 1e-9, `Hole shifted by ${world.distanceTo(centre)} m`);
+        if (frame === 8) assert.ok(scene.mesh.localToWorld(new Vector3(plate.radius, 0, 0)).y < -0.01);
+      }
+    }
+    scene.mesh.geometry.dispose();
+    store.dispose();
+  });
+
   it('tracks the bent surface for picking, including the underside and the fixed bell', () => {
     const plate = shape(22, 'extraLight');
     const state = strike(plate, 1, 1, false, Math.PI / 2);
