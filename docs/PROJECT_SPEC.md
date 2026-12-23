@@ -182,6 +182,23 @@ Ha sostituito tutte le texture ereditate. Come è realizzato:
 - Scarto medio assoluto del centroide nei primi due secondi, Hybrid → Neural: sui Crash B20 163 → 157 Hz, B10 409 → 414 Hz, B8 48 → 38 Hz. Sui quattro colpi medi Big Rusty 385 → 178 Hz. Il B10 mantiene un'apertura tardiva (410 ms contro 10 ms); sul China migliora il centroide ma il decadimento in banda bassa si accorcia a 1,26 s contro 2,23 s misurati.
 - Controllo esterno `--unseen`: 12 colpi per kit (Crash, Ride, campana, hi-hat aperto × tre dinamiche), esclusi da banca, taratura e training. Scarto medio su [Unruly](https://audizer.com/free-drum-kits/unruly-snares/) di Karoryfer Samples 1.095 → 1.042 Hz; su [Virtuosity Jazz](https://audizer.com/free-drum-kits/virtuosity-jazz/) di Versilian Studios, esecuzione di Austin McMahon, 997 → 819 Hz. Edizioni Audizer, CC0. Sono confronti con i preset: geometria, forza e microfonazione possono differire. Il centroide misura la distribuzione dell'energia spettrale; la preferenza all'ascolto richiede una prova con persone.
 
+### Confronto Paiste
+
+[Sette confronti](https://cymbals.emmelleppi.me/audio/paiste/) con 39 riprese indipendenti di quattro piatti B8 del [Salamander Drumkit](https://rytmenpinne.wordpress.com/sounds-and-such/salamander-drumkit/). La [lista degli strumenti](https://github.com/studiorack/salamander-drumkit/tree/8b6faa8847b4c02f4b5dd42c1836c28ffbe89d33) assegna `ride1` sia a Paiste sia a Stagg: entrambi i Ride sono esclusi. Nessun uso delle registrazioni [riservate da Paiste](https://www.paiste.com/en/support/s-dealers/product-data). Le due reti e la banca CYM2 restano invariate.
+
+| Riferimento | Informazioni disponibili e ipotesi | Massa simulata |
+|---|---|---:|
+| [RUDE Thin Crash 20″](https://www.paiste.com/en/products/models/135-thin-crash) | [Serie](https://cymbal.wiki/wiki/Paiste_RUDE) martellata a mano, senza tornitura; si assume spessore uniforme. Classe commerciale Light, [mediana di 7 esemplari](https://cymbal.wiki/wiki/Paiste_RUDE_20%22_Thin_Crash) 2.016 g. | 1.983 g |
+| [Innovations Medium Crash 18″](https://cymbal.wiki/wiki/Paiste_Innovations_18%22_Medium_Crash) | [Preformatura meccanica, martellatura e tornitura a mano](https://cymbal.wiki/wiki/Paiste_Innovations). Mediana di 4 esemplari 1.466 g. | 1.473 g |
+| [Innovations China 18″](https://cymbal.wiki/wiki/Paiste_Innovations_18%22_Medium_China) | Stessa serie. Si assume il Medium China a catalogo; mediana di 6 esemplari 1.176 g, sotto il minimo simulabile. | 1.338 g |
+| [PST 5 Splash 8″](https://cymbal.wiki/wiki/Paiste_PST_5) | Registrazione pubblicata nel 2012, prima del [ridisegno del 2014](https://www.paiste.com/en/products/series/pst-5). Si ipotizzano classe leggera, martellatura ad anelli e tornitura. | 291 g |
+
+`match:paiste` usa 21 riprese dispari per scegliere un preset per strumento, comune alle dinamiche disponibili, e 18 pari per confrontare i risultati sugli stessi esemplari. Colpo ipotizzato sul bordo, forza P 25%, F 75%, FF 90%. Per ogni strumento: tre profili × tre profondità × tre densità di martellatura; salvo il RUDE, anche tre torniture uguali sulle due facce. In totale 270 configurazioni. Le masse di riferimento vengono da altri esemplari e si approssimano con la classe più vicina.
+
+Lo scarto misura i livelli relativi al massimo di ciascun segnale, con soglia −50 dB. STFT a 24 kHz, finestra Hann di 20 ms, passo 10 ms. Bande delimitate da 100, 250, 500, 1.000, 2.000, 4.000, 6.000 e 10.000 Hz; intervalli fra 0, 60, 200, 500, 1.000, 1.800 e 2.500 ms. Si minimizza lo scarto quadratico rispetto alle mediane per dinamica. Media dei sette scarti RMS sulle riprese pari: 14,10 dB con le specifiche di base, 12,70 dB dopo la ricerca, 4,52 dB con l'EQ. [Misure per dinamica](../public/audio/paiste/matches.json). I valori comprendono differenze di microfono, ambiente e gesto. Nessuna inferenza causale sulla singola lavorazione o verifica su esemplari nuovi.
+
+**Neural · B8 match** (`?sound=matched`) applica al segnale Neural la differenza residua in dB, limitata a ±18 dB e interpolata per tempo, frequenza e forza. Sul China si dispone solo di FF. La correzione si attenua verso il centro e allontanandosi dal preset secondo una distanza euristica. Richiede stesso tipo, B8 e stessa condizione di tornitura superiore (presente o assente). Fuori zona o sulla faccia inferiore rimane Neural. `strength` memorizza la forza percentuale, intera fra 10 e 100. Hybrid resta predefinito.
+
 ## Fase 6 — Hardening e rilascio
 
 Audit zero-alloc e `dispose()`, `pnpm bench`, prova su mobile e su fallback WebGL2, nuovi golden per ogni preset, `pnpm smoke:release`, immagine OG.

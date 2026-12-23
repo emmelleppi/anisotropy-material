@@ -1,4 +1,5 @@
 import type { AudioManager, PlayingSound } from '@audio/AudioManager';
+import type { SoundEngine } from '@configurator/acousticMatch';
 import type { AcousticModel, StrikeZone } from '@configurator/acoustics';
 import { fixedContact, type RenderRequest, renderRequest } from './comparison';
 import { decodeResiduals, SAMPLE_RATE, StrikeMemory } from './synth';
@@ -28,7 +29,7 @@ export class CymbalVoice {
   private ringing = 0;
   private memory: StrikeMemory | null = null;
   private comparing = false;
-  private neural = false;
+  private engine: SoundEngine = 'hybrid';
   private take = 0;
   private readonly voices: PlayingSound[] = [];
   private waitingHit: { samples: Float32Array; asked: number } | null = null;
@@ -84,15 +85,15 @@ export class CymbalVoice {
     if (this.comparing) this.stop();
   }
 
-  setNeural(enabled: boolean): void {
-    if (enabled === this.neural) return;
+  setEngine(engine: SoundEngine): void {
+    if (engine === this.engine) return;
     this.stop();
-    this.neural = enabled;
+    this.engine = engine;
   }
 
   compare(
     saved: AcousticModel,
-    savedNeural: boolean,
+    savedEngine: SoundEngine,
     side: 'A' | 'B',
     zone: StrikeZone,
     velocity: number,
@@ -104,8 +105,8 @@ export class CymbalVoice {
     this.comparing = true;
     const hit = {
       asked: performance.now(),
-      strike: { ...fixedContact(zone, velocity), neural: side === 'A' ? savedNeural : this.neural },
-      matchNeural: side === 'A' ? this.neural : savedNeural,
+      strike: { ...fixedContact(zone, velocity), engine: side === 'A' ? savedEngine : this.engine },
+      matchEngine: side === 'A' ? this.engine : savedEngine,
       model: side === 'A' ? saved : this.model,
       matchTo: match ? (side === 'A' ? this.model : saved) : undefined,
     };
@@ -137,7 +138,7 @@ export class CymbalVoice {
         ringing,
         motion,
         take: this.take++,
-        neural: this.neural,
+        engine: this.engine,
       },
     };
     if (this.busy) this.queued = hit;

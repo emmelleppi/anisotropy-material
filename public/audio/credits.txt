@@ -32,3 +32,26 @@ Changes to both sources: onset alignment, mono conversion, resampling, filtering
 level adjustment, trimming, fade and logarithmic encoding. Impacts, tonal
 waveforms and spectral envelopes are separated for resynthesis with new
 phases and configuration-dependent decay. See scripts/assets/bake_audio.py.
+
+Paiste listening comparison (audio/paiste/) and B8 match
+Salamander Drumkit by Alexander (Rytmenpinne), recorded independently.
+Original: https://archive.org/details/SalamanderDrumkit
+Author's public-domain dedication, 4 March 2022:
+https://rytmenpinne.wordpress.com/sounds-and-such/salamander-drumkit/
+Source mirror and instrument list:
+https://github.com/studiorack/salamander-drumkit/tree/8b6faa8847b4c02f4b5dd42c1836c28ffbe89d33
+The mirror lists CC BY-SA 3.0. The adapted *-real.wav excerpts are also
+available under https://creativecommons.org/licenses/by-sa/3.0/ .
+
+Samples/{instrument}_OH_{dynamic}_{take}.flac:
+  crash2   RUDE Thin Crash 20"        FF 1-8, P 1-4
+  crash1   Innovations Medium Crash 18" FF 1-6, P 1-5
+  china2   Innovations China 18"      FF 1-6
+  splash1  PST 5 Splash 8"            F 1-5, P 1-5
+Odd takes: fit controls and time-varying EQ. Even takes: comparison.
+*-real.wav is take 2, onset-aligned, downmixed to mono, resampled to
+24 kHz, trimmed, faded and RMS-matched. The other three clips per test
+are synthesized by the configurator. No Salamander recordings are in
+the runtime sample bank. No official Paiste sound files were used.
+Instrument names identify the recorded cymbals. Independent experiment,
+not affiliated with or endorsed by Paiste.

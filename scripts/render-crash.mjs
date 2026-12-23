@@ -33,7 +33,10 @@ try {
       {
         zone: instrument ? args[2] : 'edge',
         velocity: instrument ? Number(args[3] ?? 0.575) : 0.9,
-        neural: process.argv.includes('--neural') || process.argv.includes('--wash-only'),
+        engine:
+          process.argv.includes('--neural') || process.argv.includes('--wash-only')
+            ? 'neural'
+            : 'hybrid',
         skipResponse: process.argv.includes('--wash-only'),
         angle: compare ? 0.65 : 0,
         skipFit: process.argv.includes('--dry-fit'),

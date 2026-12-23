@@ -1,5 +1,6 @@
 import type { LoadedGltfAsset } from '@backends/three-webgpu/GltfLoader';
 import type { ThreeWebGPUBackend } from '@backends/three-webgpu/ThreeWebGPUBackend';
+import type { SoundEngine } from '@configurator/acousticMatch';
 import { deriveAcoustics, type StrikeZone } from '@configurator/acoustics';
 import type { ConfiguratorStore } from '@configurator/ConfiguratorStore';
 import {
@@ -78,7 +79,7 @@ export class CymbalScene implements SceneController {
 
   private voice: CymbalVoice | null = null;
   strikeVelocity: number = SCENE_CONFIG.strike.velocity;
-  private neural = false;
+  private soundEngine: SoundEngine = 'hybrid';
   private readonly pickTargets: THREE.Object3D[] = [];
   private unsubscribeClick: (() => void) | null = null;
   /** Sway after a strike: tilt axis in the horizontal plane, peak angle and time since the hit */
@@ -219,7 +220,7 @@ export class CymbalScene implements SceneController {
       this.engine.assets.get<ArrayBuffer | undefined>('residuals')
     );
     this.voice.setModel(deriveAcoustics(this.store.spec, this.shape, this.blows));
-    this.voice.setNeural(this.neural);
+    this.voice.setEngine(this.soundEngine);
     this.engine.audio.enableProceduralReverb({ decaySec: 1.1, wetGain: 0.5 });
     this.unsubscribeClick = this.engine.input.onClick.add(() => this.handleClick());
     this.unsubscribe = this.store.onChange.add((spec, previous) => this.handleChange(spec, previous));
@@ -284,21 +285,21 @@ export class CymbalScene implements SceneController {
     this.backend.resetTemporalHistory();
   }
 
-  setNeural(enabled: boolean): void {
-    this.neural = enabled;
-    this.voice?.setNeural(enabled);
+  setSoundEngine(engine: SoundEngine): void {
+    this.soundEngine = engine;
+    this.voice?.setEngine(engine);
   }
 
   compare(
     saved: CymbalSpec,
-    savedNeural: boolean,
+    savedEngine: SoundEngine,
     side: 'A' | 'B',
     zone: StrikeZone,
     match: boolean
   ): void {
     this.voice?.compare(
       deriveAcoustics(saved, deriveShape(saved)),
-      savedNeural,
+      savedEngine,
       side,
       zone,
       this.strikeVelocity,

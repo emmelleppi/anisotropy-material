@@ -12,7 +12,7 @@ try {
   const { decodeResiduals, renderStrike, SAMPLE_RATE } = await vite.ssrLoadModule('/src/audio/synth.ts');
   const catalog = await vite.ssrLoadModule('/src/configurator/catalog.ts');
   const bank = decodeResiduals(readFileSync('public/audio/residuals.bin').buffer);
-  const neural = process.argv.includes('--neural');
+  const engine = process.argv.includes('--neural') ? 'neural' : 'hybrid';
   assert.ok(bank);
   const settings = {
     type: catalog.CYMBAL_TYPE_IDS,
@@ -46,7 +46,7 @@ try {
       const results = zones.map((zone, i) => {
         const pcm = renderStrike(
           model,
-          { zone, radius: [0.12, 0.54, 0.97][i], angle: 0.65, velocity: 0.9, neural },
+          { zone, radius: [0.12, 0.54, 0.97][i], angle: 0.65, velocity: 0.9, engine },
           SAMPLE_RATE,
           bank
         );
@@ -89,7 +89,7 @@ try {
     ...[1, 2, 3, 4, 5].map((take) => {
       const pcm = renderStrike(
         model,
-        { zone: 'edge', radius: 0.97, angle: 0.65, velocity: 0.9, take, neural },
+        { zone: 'edge', radius: 0.97, angle: 0.65, velocity: 0.9, take, engine },
         SAMPLE_RATE,
         bank
       );

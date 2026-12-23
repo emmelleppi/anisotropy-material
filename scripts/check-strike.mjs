@@ -34,7 +34,7 @@ try {
     Worker.prototype.postMessage = function (message, ...args) {
       if (message?.strike) {
         window.__underside = message.strike.underside;
-        window.__neural = message.strike.neural;
+        window.__neural = message.strike.engine === 'neural';
       }
       return post.call(this, message, ...args);
     };

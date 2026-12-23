@@ -1,5 +1,6 @@
 import './styles/main.css';
 import { ThreeWebGPUBackend } from '@backends/three-webgpu/ThreeWebGPUBackend';
+import { soundEngine } from '@configurator/acousticMatch';
 import { ConfiguratorStore } from '@configurator/ConfiguratorStore';
 import { specFromQuery, specToQuery } from '@configurator/urlState';
 import { Engine } from '@core/Engine';
@@ -33,8 +34,12 @@ async function bootstrap(): Promise<void> {
     window.history.replaceState(null, '', `${window.location.pathname}${query}`);
   });
   const scene = new CymbalScene(engine, backend, store);
-  const neural = new URLSearchParams(location.search).get('sound') === 'neural';
-  scene.setNeural(neural);
+  const params = new URLSearchParams(location.search);
+  const sound = soundEngine(params.get('sound'));
+  scene.setSoundEngine(sound);
+  const strength = Number(params.get('strength'));
+  if (Number.isInteger(strength) && strength >= 10 && strength <= 100)
+    scene.strikeVelocity = strength / 100;
 
   let panel: ConfiguratorPanel | null = null;
   if (engine.settings.hideUi) {
@@ -45,20 +50,25 @@ async function bootstrap(): Promise<void> {
       onView: (name) => scene.setView(name),
       onLayout: (x, y) => scene.setFrameShift(x, y),
       onToggleMute: () => engine.audio.toggleMute(),
-      neural,
-      onNeural: (enabled) => {
-        scene.setNeural(enabled);
+      sound,
+      onSound: (mode) => {
+        scene.setSoundEngine(mode);
         const url = new URL(location.href);
-        if (enabled) url.searchParams.set('sound', 'neural');
+        if (mode !== 'hybrid') url.searchParams.set('sound', mode);
         else url.searchParams.delete('sound');
         history.replaceState(null, '', url);
       },
-      onCompare: (saved, savedNeural, side, zone, match) =>
-        scene.compare(saved, savedNeural, side, zone, match),
+      onCompare: (saved, savedEngine, side, zone, match) =>
+        scene.compare(saved, savedEngine, side, zone, match),
       onStopComparison: () => scene.stopComparison(),
       strikeVelocity: scene.strikeVelocity,
+      defaultVelocity: SCENE_CONFIG.strike.velocity,
       onVelocity: (value) => {
         scene.strikeVelocity = value;
+        const url = new URL(location.href);
+        if (value === SCENE_CONFIG.strike.velocity) url.searchParams.delete('strength');
+        else url.searchParams.set('strength', String(Math.round(value * 100)));
+        history.replaceState(null, '', url);
       },
     });
     // The look-dev pane sits on the right: keep the two apart

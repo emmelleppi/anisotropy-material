@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Quattro piatti Paiste · Prova di ascolto</title>
+    <style>
+      * { box-sizing: border-box }
+      body { color-scheme: dark; margin: 0; background: #131412; color: #f7f5ef; font: 16px/1.48 system-ui,sans-serif }
+      main { max-width: 39rem; margin: auto; padding: 6vh 20px 48px }
+      small { text-transform: uppercase; letter-spacing: .14em; color: #e6bd84 }
+      h1 { font-size: clamp(2rem,7vw,2.8rem); margin: 10px 0; letter-spacing: -.05em; line-height: 1.1 }
+      h2 { font-size: 1.2rem; margin: 24px 0 6px }
+      p, details, label, footer { color: #c1c1b9 }
+      p { margin: 6px 0 16px }
+      a, summary { color: #e6bd84 }
+      .inputs, footer { display: flex; gap: 12px; justify-content: space-between; flex-wrap: wrap }
+      label { flex: 1; min-width: 7rem; font-size: .9rem }
+      label:first-child { flex: 3; min-width: min(16rem,100%) }
+      button, select, #play { color: inherit; background: #22231f; border: 1px solid #494a42; border-radius: 10px; padding: 12px; font: inherit; width: 100%; min-height: 48px }
+      select { margin-top: 4px; color: #f7f5ef }
+      section { margin: 20px 0 12px; display: grid; gap: 8px }
+      button { cursor: pointer; display: flex; align-items: center; gap: 10px; text-align: left }
+      button span { margin-left: auto; color: #e6bd84; font-size: .9rem; font-variant-numeric: tabular-nums; white-space: nowrap }
+      button::before { content: "▶"; color: #e6bd84; width: 16px }
+      button[aria-pressed=true]::before { content: "■" }
+      button[aria-pressed=true], button:hover { border-color: #e6bd84; background: #352b20 }
+      #play { display: block; text-align: center; text-decoration: none; background: #e6bd84; color: #171716; font-weight: 600 }
+      #metric, details, footer { font-size: .9rem }
+      details, footer { border-top: 1px solid #494a42; margin-top: 24px; padding-top: 18px }
+      summary { cursor: pointer }
+    </style>
+  </head>
+  <body>
+    <main>
+      <small>Laboratorio audio · Bronzo B8</small>
+      <h1>Dal metallo al suono</h1>
+      <p>Ascolta un piatto Paiste registrato da Rytmenpinne e tre versioni generate con Neural. Prova a seguire la coda del colpo in cuffia.</p>
+      <p id="status" role="status">Caricamento…</p>
+      <div id="trial" hidden>
+        <div class="inputs">
+          <label>Piatto
+            <select id="instrument">
+              <option value="rude">RUDE Thin Crash 20″</option>
+              <option value="innovations">Innovations Medium Crash 18″</option>
+              <option value="china">Innovations China 18″</option>
+              <option value="splash">PST 5 Splash 8″</option>
+            </select>
+          </label>
+          <label>Dinamica<select id="force"></select></label>
+        </div>
+        <section aria-label="Confronta i quattro suoni">
+          <button data-clip="real" aria-pressed="false">Registrazione<span>Riferimento</span></button>
+          <button data-clip="base" aria-pressed="false">Specifiche di base<span></span></button>
+          <button data-clip="shape" aria-pressed="false">Lavorazioni stimate<span></span></button>
+          <button data-clip="match" aria-pressed="false">Lavorazioni + EQ<span></span></button>
+        </section>
+        <p id="metric"></p>
+        <a id="play">Apri il piatto nel configuratore</a>
+        <h2>Specifiche di base</h2>
+        <p id="spec"></p>
+        <h2>Regolazioni del configuratore</h2>
+        <p id="controls"></p>
+        <p id="contact"></p>
+        <details>
+          <summary>Come leggere il confronto</summary>
+          <p>Le registrazioni indipendenti provengono dal Salamander Drumkit. I quattro estratti di ogni prova hanno uguale durata e livello RMS. La registrazione è sempre la seconda ripresa.</p>
+          <p>Le tre sintesi mantengono tipo, lega, dimensioni, classe di peso e forza. La seconda varia profilo, martellatura e, sui modelli torniti, tipo di solco. La terza aggiunge l’equalizzazione variabile nel tempo del motore Neural · B8 match.</p>
+          <p>Per ogni piatto abbiamo cercato un’unica configurazione sulle riprese dispari. Le riprese pari servono a misurare lo scarto RMS dei livelli relativi in sette bande fra 100 Hz e 10 kHz, in sei intervalli nei primi 2,5 s.</p>
+          <p>L’EQ compensa anche differenze di microfono, ambiente e gesto. I valori dei cursori sono stime acustiche. Non conosciamo la geometria esatta degli esemplari registrati né l’effetto isolato di ogni lavorazione.</p>
+          <a id="source">Dati della serie</a> · <a href="../credits.txt">Fonti audio</a>
+        </details>
+      </div>
+      <footer><a href="../">Prova alla cieca</a><a href="/">Configuratore</a></footer>
+    </main>
+    <script>
+      const descriptions = {
+        rude: ['RUDE','Martellatura a mano, nessuna tornitura. Spessore uniforme nel modello. Mediana di altri sette esemplari: 2.016 g.'],
+        innovations: ['Innovations','Preformatura meccanica, martellatura e tornitura a mano. Mediana di altri quattro esemplari: 1.466 g.'],
+        china: ['Innovations','Preformatura meccanica, martellatura e tornitura a mano. La mediana di altri sei esemplari (1.176 g) è inferiore al minimo del configuratore.'],
+        splash: ['PST_5','Prima generazione, produzione prevalentemente automatizzata. Peso sconosciuto: classe leggera e martellatura ad anelli sono ipotesi.']
+      };
+      const cuts = {none:'assente', traditional:'tradizionale', fine:'fine', wide:'larga'};
+      const dynamics = {FF:'Fortissimo', F:'Forte', P:'Piano'};
+      const get = id=>document.getElementById(id);
+      const instrument = get('instrument'), force = get('force'), message=get('status');
+      const buttons = [...document.querySelectorAll('button')];
+      const player = new Audio();
+      let active;
+      function stop(){
+        player.pause();
+        active?.setAttribute('aria-pressed','false');
+        active = undefined;
+      }
+      player.onended = stop;
+      window.addEventListener('pagehide',stop);
+      for (const button of buttons) {
+        button.onclick = async () => {
+          const playing = button===active;
+          stop();
+          if (playing) return;
+          message.textContent='';
+          active=button;
+          button.setAttribute('aria-pressed','true');
+          player.src=`${instrument.value}-${force.value}-${button.dataset.clip}.wav`;
+          try { await player.play(); }
+          catch(error) {
+            if (error.name==='AbortError') return;
+            stop();
+            message.textContent='Audio non disponibile. Riprova.';
+          }
+        };
+      }
+      async function init() {
+        const response=await fetch('matches.json');
+        if (!response.ok) throw Error();
+        const data=await response.json();
+        const params=new URLSearchParams(location.search);
+        const key=params.get('model');
+        if (Object.hasOwn(data,key)) instrument.value=key;
+        function update(){
+          stop();
+          message.textContent='';
+          const model=instrument.value;
+          const preset=data[model], layer=preset.layers[force.value];
+          const [series,text]=descriptions[model];
+          get('spec').textContent=`${text} Massa simulata: ${preset.grams} g.`;
+          get('controls').textContent=`Profilo ${Math.round(preset.profile*100)}%. Martellatura: densità ${Math.round(preset.density*100)}%, profondità ${Math.round(preset.depth*100)}%. Tornitura ${cuts[preset.cut]} su entrambe le facce.`;
+          get('source').href='https://cymbal.wiki/wiki/Paiste_'+series;
+          get('contact').textContent=`Forza stimata: ${layer.velocity}%. Per ripetere il colpo apri Compare sounds, poi Save A e Play A sul bordo. Passa a Neural · beta per togliere l’EQ.`;
+          get('play').href='/'+preset.query+'&strength='+layer.velocity;
+          get('metric').textContent=`Scarto spettrale su ${layer.count} colpi esclusi dalla taratura. Più basso è il valore in dB, più vicini sono gli spettri.`;
+          layer.errors.forEach((v,i)=>buttons[i+1].querySelector('span').textContent=v.toFixed(2).replace('.',',')+' dB');
+          history.replaceState(null,'',`?model=${model}&force=${force.value}`);
+        }
+        function choose(preferred){
+          const keys=Object.keys(data[instrument.value].layers);
+          force.replaceChildren(...keys.map(k=>new Option(dynamics[k],k)));
+          if(keys.includes(preferred)) force.value=preferred;
+          force.disabled=keys.length===1;
+          update();
+        }
+        instrument.onchange=()=>choose(force.value);
+        force.onchange=update;
+        choose(params.get('force'));
+        get('trial').hidden=false;
+      }
+      init().catch(()=>message.textContent='Impossibile caricare le prove. Ricarica la pagina.');
+    </script>
+  </body>
+</html>

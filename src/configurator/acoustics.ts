@@ -1,3 +1,4 @@
+import { acousticMatch } from './acousticMatch';
 import { acousticSurface } from './acousticSurface';
 import type { Alloy, CymbalSpec, CymbalType, Finish, HammerPattern } from './CymbalSpec';
 import { LATHE_STYLES, METALS, WEIGHT_CLASS_IDS } from './catalog';
@@ -19,6 +20,7 @@ export const MODE_STRIDE = 9;
  * the high-frequency population, mounting losses and asymmetry are estimates.
  */
 export interface AcousticModel {
+  reference: ReturnType<typeof acousticMatch>;
   modeCount: number;
   modes: Float32Array;
   type: CymbalType;
@@ -504,6 +506,7 @@ export function deriveAcoustics(
 
   return {
     modeCount: kept.length,
+    reference: acousticMatch(spec),
     modes,
     type: spec.type,
     alloy: spec.alloy,

@@ -1,9 +1,10 @@
+import type { SoundEngine } from '@configurator/acousticMatch';
 import { contactDb } from '@configurator/acousticSurface';
 import { type AcousticModel, excitation, MODE_STRIDE, type StrikeZone } from '@configurator/acoustics';
 import { dentDepth } from '@configurator/hammerResponse';
 import curves from './crashFit.json';
 import { shapeResponse } from './neuralWash';
-import { addSpectrum } from './spectrum';
+import { addSpectrum, matchResponse } from './spectrum';
 
 export { decodeResiduals, SAMPLE_RATE } from './spectrum';
 
@@ -19,7 +20,7 @@ export interface Strike {
   /** Signed modal velocity at the instant of impact, indexed like the model. */
   motion?: Float32Array;
   take?: number;
-  neural?: boolean;
+  engine?: SoundEngine;
   /** Offline calibration renders bypass their own fitted corrections. */
   skipFit?: boolean;
   /** Render the neural wash without its learned response during training. */
@@ -126,6 +127,7 @@ export function renderStrike(
   bank?: Float32Array
 ): Float32Array {
   const velocity = clamp(strike.velocity, 0.05, 1);
+  const neural = strike.engine === 'neural' || strike.engine === 'matched';
   const x = clamp(
     strike.radius ?? (strike.zone === 'bell' ? model.bell * 0.55 : strike.zone === 'edge' ? 0.97 : 0.6),
     model.hole,
@@ -218,7 +220,7 @@ export function renderStrike(
         variation,
         drive,
         model.seed + 7919 * (strike.take ?? 0),
-        strike.neural ?? false
+        neural
       )
     : undefined;
   // Stick contact and broadband turbulent component. Seeded for repeatable comparisons.
@@ -249,7 +251,14 @@ export function renderStrike(
     previous = white;
   }
   if (bank && !strike.skipFit) applyFit(out, model, edge, sampleRate);
-  if (weights && strike.neural && !strike.skipResponse) shapeResponse(out, weights, sampleRate);
+  if (weights && neural && !strike.skipResponse) {
+    shapeResponse(out, weights, sampleRate);
+    if (strike.engine === 'matched' && model.reference && edge > 0 && !strike.underside) {
+      matchResponse(out, model.reference, sampleRate, velocity, edge);
+      // The zero-phase filter can move the impact into the first sample.
+      for (let i = 0; i < 5; i++) out[i]! *= i / 5;
+    }
+  }
   for (let n = 0; n < length; n++) peak = Math.max(peak, Math.abs(out[n]!));
   const gain = (0.84 * velocity ** 0.82) / Math.max(peak, 0.001);
   const fade = sampleRate * 0.075;

@@ -32,6 +32,7 @@
     "bake:modes": "python3 scripts/assets/bake_modes.py && biome format --write src/configurator/shellModes.json src/configurator/shellSensitivity.json",
     "bake:audio": "python3 scripts/assets/bake_audio.py",
     "fit:audio": "python3 -B scripts/assets/fit_audio.py",
+    "match:paiste": "python3 -B scripts/assets/match_paiste.py",
     "train:audio": "python3 -B scripts/assets/train_wash.py",
     "bake:maps": "/Applications/Blender.app/Contents/MacOS/Blender -b --python scripts/assets/bake_surface_maps.py",
     "bake:felt": "PATH=\"$PATH:$HOME/.local/bin\" ba --session cymbal-look script - < scripts/assets/bake-felt.js",

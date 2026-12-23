@@ -67,6 +67,58 @@ function inverse(real: Float32Array, imag: Float32Array): void {
   }
 }
 
+/** Apply measured residual gains to the complete dry strike. Two positive
+ * transforms with conjugation between them give a real round trip. Sine
+ * windows sum to unity when squared and overlapped by half a frame. */
+export function matchResponse(
+  out: Float32Array,
+  reference: NonNullable<AcousticModel['reference']>,
+  rate: number,
+  velocity: number,
+  edge: number
+): void {
+  const { eq, mix } = reference;
+  const hard = Math.max(0, Math.min(1, (velocity - 0.25) / (eq.hardVelocity - 0.25)));
+  const times = [0.03, 0.13, 0.35, 0.75, 1.4, 2.15];
+  const boundaries = [250, 500, 1000, 2000, 4000, 6000];
+  const gains = eq.hard.map((row, i) => {
+    const db = row.map((v, j) => eq.soft[i]![j]! * (1 - hard) + v * hard);
+    return Float32Array.from({ length: HOP + 1 }, (_, k) => {
+      const hz = (k * rate) / N;
+      let level = db[0]!;
+      for (let j = 0; j < boundaries.length; j++) {
+        const t = Math.max(0, Math.min(1, (hz / boundaries[j]! - 0.88) / 0.24));
+        level += (db[j + 1]! - db[j]!) * t;
+      }
+      return 10 ** ((level * mix * edge) / 20);
+    });
+  });
+  const source = out.slice();
+  out.fill(0);
+  const real = new Float32Array(N),
+    imag = new Float32Array(N);
+  const re = new Float32Array(N),
+    im = new Float32Array(N);
+  let a = 0;
+  for (let start = -HOP; start < out.length; start += HOP) {
+    const t = (start + HOP) / rate;
+    while (a < times.length - 2 && t > times[a + 1]!) a++;
+    const w = Math.min(1, Math.max(0, (t - times[a]!) / (times[a + 1]! - times[a]!)));
+    imag.fill(0);
+    for (let i = 0; i < N; i++) real[reversed[i]!] = (source[start + i] ?? 0) * windowGain[i]!;
+    inverse(real, imag);
+    for (let i = 0; i < N; i++) {
+      const bin = Math.min(i, N - i);
+      const scale = (gains[a]![bin]! * (1 - w) + gains[a + 1]![bin]! * w) / N;
+      re[reversed[i]!] = real[i]! * scale;
+      im[reversed[i]!] = -imag[i]! * scale;
+    }
+    inverse(re, im);
+    for (let i = Math.max(0, -start); i < Math.min(N, out.length - start); i++)
+      out[start + i]! += re[i]! * windowGain[i]!;
+  }
+}
+
 function recordedPower(bank: Float32Array, weights: Float32Array): Float32Array {
   const power = new Float32Array(BANDS * FRAMES);
   for (let j = 0; j < TRACKS; j++) {

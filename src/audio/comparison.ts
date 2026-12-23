@@ -1,3 +1,4 @@
+import type { SoundEngine } from '@configurator/acousticMatch';
 import type { AcousticModel, StrikeZone } from '@configurator/acoustics';
 import { renderStrike, SAMPLE_RATE, type Strike } from './synth';
 
@@ -5,7 +6,7 @@ export interface RenderRequest {
   model: AcousticModel;
   strike: Strike;
   matchTo?: AcousticModel;
-  matchNeural?: boolean;
+  matchEngine?: SoundEngine;
 }
 
 /** Identical normalized radius and azimuth even across different bell sizes.
@@ -48,13 +49,13 @@ export function weightedEnergy(pcm: Float32Array): number {
 }
 
 export function renderRequest(
-  { model, strike, matchTo, matchNeural }: RenderRequest,
+  { model, strike, matchTo, matchEngine }: RenderRequest,
   bank?: Float32Array
 ): Float32Array {
   const pcm = renderStrike(model, strike, SAMPLE_RATE, bank);
   if (matchTo) {
     const target = weightedEnergy(
-      renderStrike(matchTo, { ...strike, neural: matchNeural ?? strike.neural }, SAMPLE_RATE, bank)
+      renderStrike(matchTo, { ...strike, engine: matchEngine ?? strike.engine }, SAMPLE_RATE, bank)
     );
     const gain = Math.min(1, Math.sqrt(target / Math.max(1e-12, weightedEnergy(pcm))));
     for (let i = 0; i < pcm.length; i++) pcm[i]! *= gain;

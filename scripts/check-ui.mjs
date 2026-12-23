@@ -143,12 +143,14 @@ try {
   assert.equal((await state()).hammerAgainDisabled, true);
   await set('Pattern', 'hand');
   await set('Strike strength', '25');
+  assert.ok((await state()).search.includes('strength=25'));
   assert.equal((await click(panelLeft / 2 + 120, 430)).strikes, 1);
   assert.ok(
     (await browser.evaluate(() => window.__peak)) < loud * 0.5,
     'Strike strength did not change playback'
   );
   await set('Strike strength', '90');
+  assert.ok(!(await state()).search.includes('strength='));
   await compare('Save A');
   await set('Finish', 'brilliant');
   const [a] = await listen('Play A');
@@ -208,6 +210,20 @@ try {
     `Reset left ${reset.search}`
   );
 
+  await browser.open(`${serverUrl(server)}?sound=matched&strength=25&alloy=b8&weight=light&dpr=1`);
+  await browser.waitReady();
+  assert.ok(
+    await browser.evaluate(() =>
+      document.querySelector('.panel__field a').href.includes('model=innovations')
+    )
+  );
+  await compare('Save A');
+  await set('Sound engine', 'neural');
+  const [matched] = await listen('Play A');
+  const [dry] = await listen('Play B');
+  assert.ok(matched > 0 && dry > 0 && matched !== dry);
+  assert.deepEqual(await listen('Play A'), [matched]);
+  assert.ok((await browser.evaluate(() => window.__peak)) < 0.35);
   assert.deepEqual(browser.errors, [], `Console errors:\n${browser.errors.join('\n')}`);
   console.log('[check:ui] all passed.');
 } catch (error) {

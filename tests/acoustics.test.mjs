@@ -242,6 +242,48 @@ describe('deriveAcoustics', () => {
 });
 
 describe('hybrid playback', () => {
+  it('reconstructs the entire signal through a flat match filter', async () => {
+    const { matchResponse } = await vite.ssrLoadModule('/src/audio/spectrum.ts');
+    const x = Float32Array.from({ length: 3231 }, (_, i) => Math.cos(i * 0.071));
+    const out = x.slice();
+    const flat = Array.from({ length: 6 }, () => Array(7).fill(0));
+    matchResponse(out, { eq: { hard: flat, soft: flat, hardVelocity: 0.9 }, mix: 1 }, 24000, 0.6, 1);
+    assert.ok(out.every((v, i) => Math.abs(v - x[i]) < 1e-6));
+  });
+  it('matches each shared B8 preset, preserves the other zones and falls back outside the kit', async () => {
+    const { specFromQuery } = await vite.ssrLoadModule('/src/configurator/urlState.ts');
+    const presets = JSON.parse(readFileSync('public/audio/paiste/matches.json', 'utf8'));
+    const play = (model, zone, engine, velocity = 0.9, underside = false) =>
+      synth.renderStrike(
+        model,
+        { ...comparison.fixedContact(zone, velocity), engine, underside },
+        synth.SAMPLE_RATE,
+        bank
+      );
+    for (const [id, preset] of Object.entries(presets)) {
+      const spec = specFromQuery(preset.query);
+      const model = modelOf(spec.type, spec);
+      assert.equal(model.reference.eq.id, id);
+      assert.equal(model.reference.mix, 1);
+      assert.equal(model.reference.eq.query, preset.query);
+      for (const { velocity } of Object.values(preset.layers)) {
+        const pcm = play(model, 'edge', 'matched', velocity / 100);
+        assert.ok(pcm.every((x) => Number.isFinite(x) && Math.abs(x) <= 0.85));
+        assert.ok(distance(pcm, play(model, 'edge', 'neural', velocity / 100)) > 0.001);
+        assert.deepEqual(pcm, play(model, 'edge', 'matched', velocity / 100));
+      }
+      assert.deepEqual(play(model, 'bow', 'matched'), play(model, 'bow', 'neural'));
+      assert.deepEqual(
+        play(model, 'edge', 'matched', 0.8, true),
+        play(model, 'edge', 'neural', 0.8, true)
+      );
+      const nearby = modelOf(spec.type, { ...spec, profile: spec.profile + 0.1 });
+      assert.ok(nearby.reference.mix < 1 && nearby.reference.mix > 0.95);
+      assert.equal(modelOf(spec.type, { ...spec, alloy: 'b20' }).reference, undefined);
+    }
+    const ride = modelOf('ride', { alloy: 'b8' });
+    assert.deepEqual(play(ride, 'edge', 'matched'), play(ride, 'edge', 'neural'));
+  });
   it('reproduces the quantized PyTorch decoder for an interpolated articulation', async () => {
     const { neuralPower } = await vite.ssrLoadModule('/src/audio/neuralWash.ts');
     const w = new Float32Array(13);
@@ -263,7 +305,12 @@ describe('hybrid playback', () => {
     const model = modelOf('crash');
     const strike = comparison.fixedContact('edge', 0.9);
     const play = (data, neural) =>
-      synth.renderStrike(model, { ...strike, neural }, synth.SAMPLE_RATE, data);
+      synth.renderStrike(
+        model,
+        { ...strike, engine: neural ? 'neural' : 'hybrid' },
+        synth.SAMPLE_RATE,
+        data
+      );
     const clean = bank.slice();
     const size = bank.length / 13;
     for (let i = 0; i < 13; i++) clean.fill(0, i * size + 121440, (i + 1) * size);
@@ -278,8 +325,8 @@ describe('hybrid playback', () => {
         {
           model,
           matchTo: model,
-          strike: { ...comparison.fixedContact('bell', 0.575), neural },
-          matchNeural: !neural,
+          strike: { ...comparison.fixedContact('bell', 0.575), engine: neural ? 'neural' : 'hybrid' },
+          matchEngine: neural ? 'hybrid' : 'neural',
         },
         bank
       );
@@ -299,7 +346,7 @@ describe('hybrid playback', () => {
       ]) {
         const pcm = synth.renderStrike(
           model,
-          { zone, velocity: v, neural: true, take: 3, ringing: 1 },
+          { zone, velocity: v, engine: 'neural', take: 3, ringing: 1 },
           synth.SAMPLE_RATE,
           bank
         );

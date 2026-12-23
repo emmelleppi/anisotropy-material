@@ -1,3 +1,4 @@
+import { acousticMatch, type SoundEngine, soundEngine } from '@configurator/acousticMatch';
 import type { StrikeZone } from '@configurator/acoustics';
 import type { ConfiguratorStore } from '@configurator/ConfiguratorStore';
 import { type CymbalSpec, createSpec, MAX_SEED } from '@configurator/CymbalSpec';
@@ -25,17 +26,18 @@ export interface ConfiguratorPanelOptions {
   onLayout(shiftX: number, shiftY: number): void;
   /** Toggles the sound and returns whether it is now muted */
   onToggleMute(): boolean;
-  neural: boolean;
-  onNeural(enabled: boolean): void;
+  sound: SoundEngine;
+  onSound(mode: SoundEngine): void;
   onCompare(
     saved: CymbalSpec,
-    savedNeural: boolean,
+    savedEngine: SoundEngine,
     side: 'A' | 'B',
     zone: StrikeZone,
     match: boolean
   ): void;
   onStopComparison(): void;
   strikeVelocity: number;
+  defaultVelocity: number;
   onVelocity(value: number): void;
 }
 
@@ -335,13 +337,16 @@ export class ConfiguratorPanel {
 
   private soundControls(options: ConfiguratorPanelOptions): HTMLElement[] {
     let saved: CymbalSpec | undefined;
-    let savedNeural = false;
+    let savedEngine: SoundEngine = 'hybrid';
     const engine = el('select');
-    engine.append(new Option('Hybrid', 'hybrid'), new Option('Neural · beta', 'neural'));
-    engine.value = options.neural ? 'neural' : 'hybrid';
-    const neural = () => engine.value === 'neural';
+    const names = { hybrid: 'Hybrid', neural: 'Neural · beta', matched: 'Neural · B8 match' };
+    for (const [key, label] of Object.entries(names)) engine.append(new Option(label, key));
+    engine.value = options.sound;
+    const mode = () => soundEngine(engine.value);
+    const reference = el('a', 'panel__caption');
+    reference.style.color = 'inherit';
     engine.addEventListener('change', () => {
-      options.onNeural(neural());
+      options.onSound(mode());
       refresh(this.store.spec);
     });
     let timer: number | undefined;
@@ -366,12 +371,12 @@ export class ConfiguratorPanel {
     const save = this.button('Save A', () => {
       this.stopComparison();
       saved = { ...this.store.spec };
-      savedNeural = neural();
+      savedEngine = mode();
       refresh(this.store.spec);
     });
     const play = (side: 'A' | 'B') => {
       if (!saved || this.muted) return;
-      options.onCompare(saved, savedNeural, side, zone.value as StrikeZone, match.checked);
+      options.onCompare(saved, savedEngine, side, zone.value as StrikeZone, match.checked);
       status.textContent = `${side} · ${side === 'A' ? 'Saved' : 'Current'}${timer !== undefined ? ' · Alternating every 3 s' : ''}`;
       a.dataset.active = String(side === 'A');
       b.dataset.active = String(side === 'B');
@@ -406,6 +411,14 @@ export class ConfiguratorPanel {
     };
     const refresh = (spec: CymbalSpec) => {
       this.stopComparison();
+      reference.hidden = mode() !== 'matched';
+      if (!reference.hidden) {
+        const target = acousticMatch(spec);
+        reference.href = target ? `/audio/paiste/?model=${target.eq.id}` : '/audio/paiste/';
+        reference.textContent = target
+          ? `Edge EQ: ${target.eq.id} · ${Math.round(target.mix * 100)}% mix · Listen`
+          : 'No B8 match · using Neural. Browse presets';
+      }
       a.disabled = b.disabled = loop.disabled = !saved || this.muted;
       if (!saved) {
         info.textContent =
@@ -415,13 +428,13 @@ export class ConfiguratorPanel {
       const changed = (Object.keys(saved) as (keyof CymbalSpec)[]).filter(
         (key) => spec[key] !== saved?.[key]
       );
-      const count = changed.length + Number(savedNeural !== neural());
-      info.textContent = `A: ${savedNeural ? 'Neural' : 'Hybrid'} · ${saved.diameter}″ ${CYMBAL_TYPES[saved.type].label} · ${ALLOYS[saved.alloy].label} · ${WEIGHT_CLASSES[saved.weight].label}`;
+      const count = changed.length + Number(savedEngine !== mode());
+      info.textContent = `A: ${names[savedEngine]} · ${saved.diameter}″ ${CYMBAL_TYPES[saved.type].label} · ${ALLOYS[saved.alloy].label} · ${WEIGHT_CLASSES[saved.weight].label}`;
       save.textContent = 'Replace A';
       status.textContent = this.muted
         ? 'Turn sound on to compare.'
         : count
-          ? `B: ${neural() ? 'Neural' : 'Hybrid'} · ${count} ${count === 1 ? 'change' : 'changes'}`
+          ? `B: ${names[mode()]} · ${count} ${count === 1 ? 'change' : 'changes'}`
           : 'A and B are identical. Edit the cymbal for B.';
     };
     this.syncs.push(refresh);
@@ -460,7 +473,9 @@ export class ConfiguratorPanel {
       },
       { signal }
     );
-    return [this.field('Sound engine', engine), section];
+    const field = this.field('Sound engine', engine);
+    field.append(reference);
+    return [field, section];
   }
 
   private footer(options: ConfiguratorPanelOptions): HTMLElement {
@@ -509,7 +524,7 @@ export class ConfiguratorPanel {
       copy.textContent = 'Copy link';
     });
     const reset = this.button('Reset', () => {
-      velocity.value = String(Math.round(options.strikeVelocity * 100));
+      velocity.value = String(Math.round(options.defaultVelocity * 100));
       velocity.dispatchEvent(new Event('input'));
       this.store.update(createSpec(this.store.spec.type));
     });

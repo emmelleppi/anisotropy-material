@@ -1,0 +1,105 @@
+{
+  "rude": {
+    "query": "?view=top&sound=matched&size=20&pr=0.7&tp=0&alloy=b8&hd=0.25&hp=0.2&lathe=none&under=none",
+    "grams": 1983,
+    "profile": 0.7,
+    "density": 0.25,
+    "depth": 0.2,
+    "cut": "none",
+    "layers": {
+      "FF": {
+        "velocity": 90,
+        "count": 4,
+        "errors": [
+          19.52,
+          18.41,
+          8.57
+        ]
+      },
+      "P": {
+        "velocity": 25,
+        "count": 2,
+        "errors": [
+          19.84,
+          18.29,
+          8.49
+        ]
+      }
+    }
+  },
+  "innovations": {
+    "query": "?view=top&sound=matched&weight=light&pr=0.7&alloy=b8&hd=0.25&hp=0.2&lathe=wide&under=wide",
+    "grams": 1473,
+    "profile": 0.7,
+    "density": 0.25,
+    "depth": 0.2,
+    "cut": "wide",
+    "layers": {
+      "FF": {
+        "velocity": 90,
+        "count": 3,
+        "errors": [
+          13.99,
+          12.6,
+          2.69
+        ]
+      },
+      "P": {
+        "velocity": 25,
+        "count": 2,
+        "errors": [
+          14.38,
+          12.49,
+          3.2
+        ]
+      }
+    }
+  },
+  "china": {
+    "query": "?view=top&sound=matched&type=china&weight=extraLight&pr=0.55&alloy=b8&hp=0.65&lathe=wide&under=wide",
+    "grams": 1338,
+    "profile": 0.55,
+    "density": 0.5,
+    "depth": 0.65,
+    "cut": "wide",
+    "layers": {
+      "FF": {
+        "velocity": 90,
+        "count": 3,
+        "errors": [
+          9.92,
+          8.62,
+          3.19
+        ]
+      }
+    }
+  },
+  "splash": {
+    "query": "?view=top&sound=matched&type=splash&size=8&pr=0.6&alloy=b8&hammer=rings&hd=0.25&hp=0.2&lathe=wide&under=wide",
+    "grams": 291,
+    "profile": 0.6,
+    "density": 0.25,
+    "depth": 0.2,
+    "cut": "wide",
+    "layers": {
+      "F": {
+        "velocity": 75,
+        "count": 2,
+        "errors": [
+          8.22,
+          8.12,
+          2.58
+        ]
+      },
+      "P": {
+        "velocity": 25,
+        "count": 2,
+        "errors": [
+          12.8,
+          10.37,
+          2.94
+        ]
+      }
+    }
+  }
+}

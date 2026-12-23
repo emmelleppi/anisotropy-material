@@ -29,6 +29,12 @@ pnpm check:audio /path/crash-dataset.zip --drums /path/big-rusty-wav.zip --expor
 
 Per ripetere la verifica su due kit esterni aggiungi `--unseen /path/unruly-snares-wav.zip --unseen /path/virtuosity-jazz-wav.zip` a `check:audio` ([Unruly](https://audizer.com/free-drum-kits/unruly-snares/), [Virtuosity Jazz](https://audizer.com/free-drum-kits/virtuosity-jazz/)). Per verificare Neural senza archivi usa `pnpm check:parameters --neural` e `pnpm check:strike --neural`.
 
+### Confronto con quattro piatti Paiste
+
+[Ascolta le registrazioni e apri i preset](https://cymbals.emmelleppi.me/audio/paiste/?model=innovations). Il confronto separa le specifiche di base, le lavorazioni stimate e la correzione timbrica **Neural · B8 match**. I link conservano il motore (`sound=matched`) e la forza (`strength=10`…`100`). In **Compare sounds** salva A, passa a **Neural · beta** e confronta sul bordo per isolare l'effetto dell'EQ.
+
+Per ripetere la ricerca offline usa `pnpm match:paiste /path/to/salamander-drumkit/Samples` (Python, NumPy, FFmpeg e ambiente di `bake:audio`). Aggiungi `--export` per rigenerare `src/configurator/matchEQ.json`, gli estratti e le misure in `public/audio/paiste/`. La [revisione di Salamander Drumkit](https://github.com/studiorack/salamander-drumkit/tree/8b6faa8847b4c02f4b5dd42c1836c28ffbe89d33) contiene i FLAC `crash1_OH_*`, `crash2_OH_*`, `china2_OH_*` e `splash1_OH_*`. [Metodo, vincoli e fonti delle specifiche](docs/PROJECT_SPEC.md#confronto-paiste).
+
 ## Quick Start
 
 ```bash
