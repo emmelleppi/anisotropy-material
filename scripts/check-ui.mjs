@@ -256,6 +256,30 @@ try {
   const [bell] = await listen('Play A', 1400);
   const [plain] = await listen('Play B');
   assert.ok(bell > 0 && plain > 0 && bell !== plain);
+  await set('Sound engine', 'predictive');
+  await set('Build preset', '158833');
+  const build = await state();
+  assert.match(build.summary, /18″ Crash · 1349 g/);
+  assert.match(build.search, /sound=predictive/);
+  await browser.open(`${serverUrl(server)}${build.search}`);
+  await browser.waitReady();
+  assert.equal(
+    await browser.evaluate(() => document.querySelector('option[value="158833"]').selected),
+    true
+  );
+  await compare('Save A');
+  await set('Sound engine', 'neural');
+  const [predicted] = await listen('Play A');
+  const [unfiltered] = await listen('Play B');
+  assert.ok(predicted > 0 && unfiltered > 0 && predicted !== unfiltered);
+  await set('Sound engine', 'predictive');
+  await set('Mass', '1401');
+  assert.match((await state()).search, /grams=1401/);
+  await set('Weight', 'light');
+  assert.ok(!(await state()).search.includes('grams='));
+  await set('Sound engine', 'matched');
+  await set('Reference preset', '142867');
+  assert.match((await state()).summary, /20″ Ride/);
   assert.deepEqual(browser.errors, [], `Console errors:\n${browser.errors.join('\n')}`);
   console.log('[check:ui] all passed.');
 } catch (error) {

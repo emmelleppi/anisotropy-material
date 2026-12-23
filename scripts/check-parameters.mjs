@@ -6,18 +6,23 @@ import { createServer } from 'vite';
 
 const vite = await createServer({ server: { middlewareMode: true }, logLevel: 'silent' });
 try {
-  const { createSpec } = await vite.ssrLoadModule('/src/configurator/CymbalSpec.ts');
+  const { createSpec, normalizeSpec } = await vite.ssrLoadModule('/src/configurator/CymbalSpec.ts');
   const { deriveShape } = await vite.ssrLoadModule('/src/configurator/profile.ts');
   const { deriveAcoustics } = await vite.ssrLoadModule('/src/configurator/acoustics.ts');
   const { decodeResiduals, renderStrike, SAMPLE_RATE } = await vite.ssrLoadModule('/src/audio/synth.ts');
   const catalog = await vite.ssrLoadModule('/src/configurator/catalog.ts');
   const bank = decodeResiduals(readFileSync('public/audio/residuals.bin').buffer);
-  const engine = process.argv.includes('--neural') ? 'neural' : 'hybrid';
+  const engine = process.argv.includes('--predictive')
+    ? 'predictive'
+    : process.argv.includes('--neural')
+      ? 'neural'
+      : 'hybrid';
   assert.ok(bank);
   const settings = {
     type: catalog.CYMBAL_TYPE_IDS,
     diameter: [14, 18, 20],
     weight: catalog.WEIGHT_CLASS_IDS,
+    grams: [1200, 1450, 1800],
     bellShape: catalog.BELL_SHAPE_IDS,
     bellSize: [0, 0.5, 1],
     bellHeight: [0, 0.5, 1],
@@ -42,7 +47,8 @@ try {
   function measure(spec) {
     const key = JSON.stringify(spec);
     if (!cache.has(key)) {
-      const model = deriveAcoustics(spec, deriveShape(spec));
+      const current = normalizeSpec(spec);
+      const model = deriveAcoustics(current, deriveShape(current));
       const results = zones.map((zone, i) => {
         const pcm = renderStrike(
           model,

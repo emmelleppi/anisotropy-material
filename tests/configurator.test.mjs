@@ -162,6 +162,26 @@ describe('normalizeSpec', () => {
 });
 
 describe('urlState', () => {
+  it('uses specimen mass until the diameter, type or weight class changes', () => {
+    const spec = url.specFromQuery('?grams=1349&size=18&weight=heavy');
+    assert.equal(spec.weight, 'extraLight');
+    assert.equal(profile.deriveShape(spec).mass, 1.349);
+    assert.deepEqual(url.specFromQuery(url.specToQuery(spec)), spec);
+    for (const bad of ['-1349', 'NaN', 'Infinity', '5', '4000']) {
+      assert.equal(url.specFromQuery(`?grams=${bad}`).grams, 0);
+    }
+    for (const patch of [{ diameter: 19 }, { type: 'splash' }, { weight: 'extraLight' }]) {
+      const store = new ConfiguratorStore(spec);
+      store.update({ hammerDepth: 0.6 });
+      assert.equal(store.spec.grams, 1349);
+      store.update(patch);
+      assert.equal(store.spec.grams, 0);
+      store.update(spec);
+      assert.deepEqual(store.spec, spec);
+      store.dispose();
+    }
+  });
+
   it('round-trips every catalogue cymbal', () => {
     for (const spec of allSpecs()) {
       assert.deepEqual(url.specFromQuery(url.specToQuery(spec)), spec);

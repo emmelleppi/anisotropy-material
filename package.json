@@ -35,6 +35,7 @@
     "match:paiste": "python3 -B scripts/assets/match_paiste.py",
     "match:zildjian": "python3 -B scripts/assets/match_zildjian.py",
     "train:audio": "python3 -B scripts/assets/train_wash.py",
+    "train:build": "python3 -B scripts/assets/train_build.py",
     "bake:maps": "/Applications/Blender.app/Contents/MacOS/Blender -b --python scripts/assets/bake_surface_maps.py",
     "bake:felt": "PATH=\"$PATH:$HOME/.local/bin\" ba --session cymbal-look script - < scripts/assets/bake-felt.js",
     "bake:prints": "PATH=\"$PATH:$HOME/.local/bin\" ba --session cymbal-look script - < scripts/assets/bake-prints.js",

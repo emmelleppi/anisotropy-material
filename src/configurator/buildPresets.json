@@ -1,0 +1,562 @@
+[
+  {
+    "id": "100708",
+    "model": "16\" A-Series Thin Crash",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&size=16&weight=extraLight&grams=960&hammer=rings&hd=0.7&hs=0.25"
+  },
+  {
+    "id": "100711",
+    "model": "18\" A-Series Thin Crash",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&weight=extraLight&grams=1290&hammer=rings&hd=0.63&hs=0.26&lathe=wide&under=wide"
+  },
+  {
+    "id": "100714",
+    "model": "14\" A-Series Fast Crash",
+    "specimens": 3,
+    "side": false,
+    "query": "?view=top&sound=predictive&size=14&weight=extraLight&grams=706&hammer=rings&hd=0.43&hs=0.36"
+  },
+  {
+    "id": "100719",
+    "model": "18\" A-Custom Crash",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&weight=extraLight&grams=1320&hammer=rings&hd=0.38&hs=0.42&lathe=fine&under=fine&finish=brilliant"
+  },
+  {
+    "id": "100723",
+    "model": "17\" K-Series Dark Crash Thin",
+    "specimens": 1,
+    "side": true,
+    "query": "?view=top&sound=predictive&size=17&weight=extraLight&grams=1185&bs=0.43&bh=0.96&pr=0.18&hd=0.51&hs=0.39"
+  },
+  {
+    "id": "127361",
+    "model": "19\" A-Custom Crash",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&size=19&weight=extraLight&grams=1530&hammer=rings&hd=0.38&hs=0.38&lathe=fine&under=fine&finish=brilliant"
+  },
+  {
+    "id": "135866",
+    "model": "17\" K-Custom Dark Crash",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&size=17&weight=extraLight&grams=1125&hd=0.39&hs=0.39&lathe=fine&under=fine"
+  },
+  {
+    "id": "136914",
+    "model": "16\" K-Custom Dark Crash",
+    "specimens": 2,
+    "side": true,
+    "query": "?view=top&sound=predictive&size=16&weight=extraLight&grams=1029&bs=0.57&bh=0.87&pr=0.15&hd=0.61&hs=0.28&lathe=fine&under=fine"
+  },
+  {
+    "id": "136928",
+    "model": "18\" K-Custom Dark Crash",
+    "specimens": 2,
+    "side": true,
+    "query": "?view=top&sound=predictive&weight=extraLight&grams=1294&bs=0.87&bh=1&pr=0.31&hd=0.42&hs=0.35&lathe=fine&under=fine"
+  },
+  {
+    "id": "144371",
+    "model": "17\" A-Series Medium Thin Crash",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&size=17&weight=extraLight&grams=1171&hammer=rings"
+  },
+  {
+    "id": "158830",
+    "model": "16\" K-Series Dark Crash Thin",
+    "specimens": 2,
+    "side": true,
+    "query": "?view=top&sound=predictive&size=16&weight=extraLight&grams=966&bs=0.51&bh=0.87&pr=0.22&hd=0.38&hs=0.46"
+  },
+  {
+    "id": "158833",
+    "model": "18\" K-Series Dark Thin Crash",
+    "specimens": 3,
+    "side": true,
+    "query": "?view=top&sound=predictive&weight=extraLight&grams=1349&bs=0.92&bh=0.99&pr=0.19&hd=0.37&hs=0.53"
+  },
+  {
+    "id": "158834",
+    "model": "19\" K-Series Dark Crash Thin",
+    "specimens": 2,
+    "side": true,
+    "query": "?view=top&sound=predictive&size=19&weight=extraLight&grams=1532&bs=0.84&bh=0.98&pr=0.18"
+  },
+  {
+    "id": "159911",
+    "model": "20\" Oriental Crash of Doom",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&size=20&grams=1952&hd=0.7&hs=0.27"
+  },
+  {
+    "id": "163596",
+    "model": "19\" A-Series Medium Thin Crash",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&size=19&weight=light&grams=1622&hammer=rings"
+  },
+  {
+    "id": "176308",
+    "model": "16\" A-Series Medium Thin Crash",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&size=16&weight=extraLight&grams=964&hammer=rings"
+  },
+  {
+    "id": "183901",
+    "model": "18\" A-Series Medium Thin Crash",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&weight=extraLight&grams=1382&hammer=rings&lathe=wide&under=wide"
+  },
+  {
+    "id": "185032",
+    "model": "16\" K-Custom Fast Crash",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&size=16&weight=extraLight&grams=948"
+  },
+  {
+    "id": "198793",
+    "model": "17\" K-Custom Hybrid Crash",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&size=17&weight=extraLight&grams=1185&hd=0.48&hs=0.34&cover=edge"
+  },
+  {
+    "id": "198797",
+    "model": "19\" K-Custom Hybrid Crash",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&size=19&weight=light&grams=1700&cover=edge"
+  },
+  {
+    "id": "213116",
+    "model": "18\" K Constantinople Crash",
+    "specimens": 5,
+    "side": true,
+    "query": "?view=top&sound=predictive&weight=extraLight&grams=1351&bs=0.79&bh=1&pr=0.18&hd=0.47&hs=0.35"
+  },
+  {
+    "id": "226677",
+    "model": "16\" K Constantinople Crash",
+    "specimens": 2,
+    "side": true,
+    "query": "?view=top&sound=predictive&size=16&weight=extraLight&grams=1013&bs=0.42&bh=0.68&pr=0.13&hd=0.7&hs=0.3"
+  },
+  {
+    "id": "240701",
+    "model": "16\" K-Custom Hybrid Crash",
+    "specimens": 2,
+    "side": true,
+    "query": "?view=top&sound=predictive&size=16&weight=extraLight&grams=1106&bs=0.54&bh=0.89&pr=0.24&hd=0.39&hs=0.51&cover=edge"
+  },
+  {
+    "id": "251405",
+    "model": "18\" K-Custom Hybrid Crash",
+    "specimens": 3,
+    "side": true,
+    "query": "?view=top&sound=predictive&weight=extraLight&grams=1386&bs=0.89&bh=0.96&pr=0.27&hd=0.38&hs=0.59&cover=edge"
+  },
+  {
+    "id": "313964",
+    "model": "20\" A-Series Medium Thin Crash",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&size=20&grams=1972&hammer=rings&hd=0.43&hs=0.3"
+  },
+  {
+    "id": "337166",
+    "model": "20\" K-Series Dark Crash Thin",
+    "specimens": 2,
+    "side": true,
+    "query": "?view=top&sound=predictive&size=20&weight=light&grams=1879&bs=0.91&bh=0.88&pr=0.2&hd=0.4&hs=0.32"
+  },
+  {
+    "id": "372306",
+    "model": "19\" K-Custom Dark Crash",
+    "specimens": 2,
+    "side": true,
+    "query": "?view=top&sound=predictive&size=19&weight=extraLight&grams=1560&bs=0.75&bh=1&pr=0.21&hs=0.3&lathe=fine&under=fine"
+  },
+  {
+    "id": "372307",
+    "model": "20\" K-Custom Dark Crash",
+    "specimens": 2,
+    "side": true,
+    "query": "?view=top&sound=predictive&size=20&weight=light&grams=1874&bs=0.84&bh=0.91&pr=0.28&hd=0.68&hs=0.3&lathe=fine&under=fine"
+  },
+  {
+    "id": "407205",
+    "model": "16\" K Custom Special Dry Crash",
+    "specimens": 1,
+    "side": false,
+    "query": "?view=top&sound=predictive&size=16&weight=extraLight&grams=885&hd=0.46&hs=0.37&hp=0.55&lathe=none"
+  },
+  {
+    "id": "407235",
+    "model": "20\" K Custom Special Dry Crash",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&size=20&weight=extraLight&grams=1662&hd=0.56&hs=0.37&hp=0.55&lathe=none&under=wide"
+  },
+  {
+    "id": "430939",
+    "model": "16\" K Sweet Crash",
+    "specimens": 2,
+    "side": true,
+    "query": "?view=top&sound=predictive&size=16&weight=extraLight&grams=944&bs=0.76&bh=0.8&pr=0.19&hd=0.38&hs=0.5&rawbell=1"
+  },
+  {
+    "id": "430940",
+    "model": "17\" K Sweet Crash",
+    "specimens": 3,
+    "side": true,
+    "query": "?view=top&sound=predictive&size=17&weight=extraLight&grams=1164&bs=0.58&bh=0.76&pr=0.28&hd=0.44&hs=0.46&rawbell=1"
+  },
+  {
+    "id": "430941",
+    "model": "18\" K Sweet Crash",
+    "specimens": 2,
+    "side": true,
+    "query": "?view=top&sound=predictive&weight=extraLight&grams=1281&bs=1&bh=0.81&pr=0.41&hd=0.38&hs=0.54&rawbell=1"
+  },
+  {
+    "id": "430942",
+    "model": "19\" K Sweet Crash",
+    "specimens": 2,
+    "side": true,
+    "query": "?view=top&sound=predictive&size=19&weight=extraLight&grams=1476&bs=1&bh=0.95&pr=0.23&hd=0.42&rawbell=1"
+  },
+  {
+    "id": "430943",
+    "model": "20\" K Sweet Crash",
+    "specimens": 3,
+    "side": true,
+    "query": "?view=top&sound=predictive&size=20&weight=extraLight&grams=1664&bs=1&bh=0.89&pr=0.15&hd=0.4&hs=0.41&rawbell=1"
+  },
+  {
+    "id": "456102",
+    "model": "16\" K-Series Cluster Crash",
+    "specimens": 2,
+    "side": true,
+    "query": "?view=top&sound=predictive&size=16&weight=extraLight&grams=944&bs=0.79&bh=0.69&pr=0.29&hd=0.38&hs=0.55&hp=0.55&rawbell=1"
+  },
+  {
+    "id": "456103",
+    "model": "18\" K-Series Cluster Crash",
+    "specimens": 2,
+    "side": true,
+    "query": "?view=top&sound=predictive&weight=extraLight&grams=1288&bs=1&bh=0.89&pr=0.24&hd=0.37&hs=0.53&hp=0.55&rawbell=1"
+  },
+  {
+    "id": "456105",
+    "model": "20\" K-Series Cluster Crash",
+    "specimens": 2,
+    "side": true,
+    "query": "?view=top&sound=predictive&size=20&weight=extraLight&grams=1694&bs=1&bh=0.89&pr=0.26&hd=0.39&hs=0.58&hp=0.55&rawbell=1"
+  },
+  {
+    "id": "572217",
+    "model": "18\" K-Series Paper Thin Crash",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&weight=extraLight&grams=1186"
+  },
+  {
+    "id": "572218",
+    "model": "19\" K-Series Paper Thin Crash",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&size=19&weight=extraLight&grams=1353&lathe=wide&under=wide"
+  },
+  {
+    "id": "572219",
+    "model": "20\" K-Series Paper Thin Crash",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&size=20&weight=extraLight&grams=1476&hd=0.45&hs=0.43&lathe=wide&under=wide"
+  },
+  {
+    "id": "572220",
+    "model": "21\" K-Series Paper Thin Crash",
+    "specimens": 1,
+    "side": false,
+    "query": "?view=top&sound=predictive&size=21&weight=extraLight&grams=1833&hd=0.37&hs=0.47"
+  },
+  {
+    "id": "572221",
+    "model": "22\" K-Series Paper Thin Crash",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&size=22&weight=extraLight&grams=2012&hd=0.37&hs=0.45"
+  },
+  {
+    "id": "117903",
+    "model": "22\" K-Series Dark Medium Ride",
+    "specimens": 2,
+    "side": true,
+    "query": "?view=top&sound=predictive&type=ride&size=22&weight=mediumHeavy&grams=2918&bh=0.8&pr=0.34&hd=0.65&hs=0.31"
+  },
+  {
+    "id": "128371",
+    "model": "20\" A-Series Medium Ride",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&type=ride&grams=2234&hammer=rings"
+  },
+  {
+    "id": "128373",
+    "model": "20\" A-Series Crash/Ride",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&type=ride&weight=mediumLight&grams=2004&hammer=rings"
+  },
+  {
+    "id": "134229",
+    "model": "20\" K-Custom Dark Ride",
+    "specimens": 2,
+    "side": true,
+    "query": "?view=top&sound=predictive&type=ride&grams=2184&bs=0.63&bh=1&pr=0.25&hd=0.4&hs=0.34&lathe=fine&under=fine"
+  },
+  {
+    "id": "141228",
+    "model": "21\" A-Series Sweet Ride",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&type=ride&size=21&grams=2434&hammer=rings&hd=0.52&hs=0.27"
+  },
+  {
+    "id": "142867",
+    "model": "20\" K-Series Ride",
+    "specimens": 3,
+    "side": true,
+    "query": "?view=top&sound=predictive&type=ride&weight=mediumHeavy&grams=2414&bs=0.7&bh=0.8&pr=0.27&hd=0.48&hs=0.32"
+  },
+  {
+    "id": "158778",
+    "model": "22\" K-Custom Dark Ride",
+    "specimens": 2,
+    "side": true,
+    "query": "?view=top&sound=predictive&type=ride&size=22&grams=2692&bs=0.47&bh=1&pr=0.14&lathe=fine&under=fine"
+  },
+  {
+    "id": "158843",
+    "model": "22\" K-Series Ride",
+    "specimens": 2,
+    "side": true,
+    "query": "?view=top&sound=predictive&type=ride&size=22&weight=mediumHeavy&grams=3050&bs=0.55&bh=0.94&pr=0.22&hd=0.46&hs=0.45"
+  },
+  {
+    "id": "172621",
+    "model": "22\" K-Custom High Definition",
+    "specimens": 2,
+    "side": true,
+    "query": "?view=top&sound=predictive&type=ride&size=22&weight=mediumHeavy&grams=2803&bs=0.47&bh=0.6&pr=0.39&hd=0.66&hs=0.34&hp=0.55&lathe=none"
+  },
+  {
+    "id": "175858",
+    "model": "22\" A-Series Medium Ride",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&type=ride&size=22&weight=mediumHeavy&grams=2844&hammer=rings"
+  },
+  {
+    "id": "198899",
+    "model": "20\" A-Custom Ride",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&type=ride&grams=2276&hammer=rings&hd=0.4&hs=0.33&lathe=fine&under=fine&finish=brilliant"
+  },
+  {
+    "id": "217639",
+    "model": "20\" K Constantinople M Ride",
+    "specimens": 2,
+    "side": true,
+    "query": "?view=top&sound=predictive&type=ride&weight=mediumLight&grams=2066&bs=0.39&bh=0.84&pr=0.32&hd=0.7&hs=0.3"
+  },
+  {
+    "id": "217646",
+    "model": "22\" K Constantinople Med. Ride",
+    "specimens": 4,
+    "side": false,
+    "query": "?view=top&sound=predictive&type=ride&size=22&grams=2562&hd=0.59&hs=0.31"
+  },
+  {
+    "id": "253789",
+    "model": "21\" K-Custom Hybrid Ride",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&type=ride&size=21&weight=heavy&grams=2947&hd=0.7&hs=0.27&cover=edge"
+  },
+  {
+    "id": "295733",
+    "model": "22\" K Constantinople Thin Ride",
+    "specimens": 4,
+    "side": false,
+    "query": "?view=top&sound=predictive&type=ride&size=22&weight=light&grams=2162&hd=0.7&hs=0.39&hp=0.55"
+  },
+  {
+    "id": "314927",
+    "model": "22\" K Constantinople Low Ride",
+    "specimens": 4,
+    "side": false,
+    "query": "?view=top&sound=predictive&type=ride&size=22&weight=mediumLight&grams=2482&hd=0.52&hs=0.31"
+  },
+  {
+    "id": "344341",
+    "model": "21\" K Series Crash Ride",
+    "specimens": 2,
+    "side": true,
+    "query": "?view=top&sound=predictive&type=ride&size=21&grams=2388&bs=0.82&bh=0.8&pr=0.25&hd=0.67&hs=0.35&finish=brilliant"
+  },
+  {
+    "id": "360875",
+    "model": "22\" K Const. Renaissance Ride",
+    "specimens": 3,
+    "side": false,
+    "query": "?view=top&sound=predictive&type=ride&size=22&grams=2568&hd=0.58&hs=0.42&lathe=wide&under=wide"
+  },
+  {
+    "id": "360876",
+    "model": "20\" K Const. Renaissance Ride",
+    "specimens": 3,
+    "side": true,
+    "query": "?view=top&sound=predictive&type=ride&weight=light&grams=1861&bs=0.88&bh=0.37&pr=0.25&hd=0.48&hs=0.54"
+  },
+  {
+    "id": "407258",
+    "model": "21\" K Custom Special Dry Ride",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&type=ride&size=21&grams=2304&hd=0.53&hs=0.46&hp=0.55&lathe=none"
+  },
+  {
+    "id": "418657",
+    "model": "22\" K-Series Light Ride",
+    "specimens": 3,
+    "side": true,
+    "query": "?view=top&sound=predictive&type=ride&size=22&weight=mediumLight&grams=2417&bs=0.48&bh=0.99&pr=0.22&hd=0.54&hs=0.46"
+  },
+  {
+    "id": "430944",
+    "model": "21\" K Sweet Ride",
+    "specimens": 2,
+    "side": true,
+    "query": "?view=top&sound=predictive&type=ride&size=21&grams=2424&bs=0.81&bh=0.84&pr=0.24&hd=0.47&hs=0.44"
+  },
+  {
+    "id": "430945",
+    "model": "23\" K Sweet Ride",
+    "specimens": 4,
+    "side": false,
+    "query": "?view=top&sound=predictive&type=ride&size=23&grams=2954&hd=0.43&hs=0.46"
+  },
+  {
+    "id": "430949",
+    "model": "18\" A-Series Uptown Ride",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&type=ride&size=18&weight=mediumLight&grams=1690&hp=0.55&lathe=none"
+  },
+  {
+    "id": "589098",
+    "model": "21\" Z Custom Mega Bell Ride",
+    "specimens": 1,
+    "side": false,
+    "query": "?view=top&sound=predictive&type=ride&size=21&weight=extraHeavy&grams=3937&bs=1&bh=1&hammer=rings&hd=0.58&hs=0.33&finish=brilliant"
+  },
+  {
+    "id": "613515",
+    "model": "21\" K-Series Projection Ride",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&type=ride&size=21&weight=mediumHeavy&grams=2644&hd=0.36&hs=0.28&rawbell=1"
+  },
+  {
+    "id": "617671",
+    "model": "20\" Kerope Thin High Ride",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&type=ride&weight=light&grams=1782&hd=0.7&hs=0.31"
+  },
+  {
+    "id": "100885",
+    "model": "10\" A-Custom Splash",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&type=splash&weight=extraLight&grams=266&hammer=rings&hd=0.54&hs=0.27&lathe=fine&under=fine&finish=brilliant"
+  },
+  {
+    "id": "122605",
+    "model": "09\" Oriental Trash Splash",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&type=splash&size=9&weight=extraLight&grams=202&hd=0.58&hs=0.32&finish=brilliant"
+  },
+  {
+    "id": "122606",
+    "model": "11\" Oriental Trash Splash",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&type=splash&size=11&weight=extraLight&grams=324&hd=0.7&hs=0.28&finish=brilliant"
+  },
+  {
+    "id": "127275",
+    "model": "08\" A-Custom Splash",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&type=splash&size=8&weight=extraLight&grams=166&hammer=rings&lathe=fine&under=fine&finish=brilliant"
+  },
+  {
+    "id": "158789",
+    "model": "10\" K-Custom Dark Splash",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&type=splash&weight=extraLight&grams=265&hd=0.64&hs=0.29&lathe=fine&under=fine"
+  },
+  {
+    "id": "158827",
+    "model": "10\" K-Series Splash",
+    "specimens": 2,
+    "side": true,
+    "query": "?view=top&sound=predictive&type=splash&weight=extraLight&grams=261&bs=1&bh=0.89&pr=0.19&hd=0.42&hs=0.42&lathe=fine&under=fine"
+  },
+  {
+    "id": "158828",
+    "model": "12\" K-Series Splash",
+    "specimens": 2,
+    "side": true,
+    "query": "?view=top&sound=predictive&type=splash&size=12&weight=extraLight&grams=457&bs=0.94&bh=1&pr=0.1&hd=0.43&hs=0.43&lathe=wide&under=wide"
+  },
+  {
+    "id": "172165",
+    "model": "10\" A-Series Splash",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&type=splash&weight=extraLight&grams=275&hammer=rings"
+  },
+  {
+    "id": "198752",
+    "model": "09\" K-Custom Hybrid Splash",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&type=splash&size=9&weight=extraLight&grams=244&cover=edge"
+  },
+  {
+    "id": "407201",
+    "model": "10\" K Custom Spec. Dry Splash",
+    "specimens": 2,
+    "side": false,
+    "query": "?view=top&sound=predictive&type=splash&weight=extraLight&grams=291&hd=0.51&hs=0.29&hp=0.55&lathe=none"
+  }
+]

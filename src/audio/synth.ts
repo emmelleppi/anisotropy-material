@@ -2,6 +2,7 @@ import type { SoundEngine } from '@configurator/acousticMatch';
 import { contactDb } from '@configurator/acousticSurface';
 import { type AcousticModel, excitation, MODE_STRIDE, type StrikeZone } from '@configurator/acoustics';
 import { dentDepth } from '@configurator/hammerResponse';
+import { buildResponse } from './buildResponse';
 import curves from './crashFit.json';
 import { shapeResponse } from './neuralWash';
 import { addSpectrum, matchResponse } from './spectrum';
@@ -127,7 +128,8 @@ export function renderStrike(
   bank?: Float32Array
 ): Float32Array {
   const velocity = clamp(strike.velocity, 0.05, 1);
-  const neural = strike.engine === 'neural' || strike.engine === 'matched';
+  const neural =
+    strike.engine === 'neural' || strike.engine === 'matched' || strike.engine === 'predictive';
   const x = clamp(
     strike.radius ?? (strike.zone === 'bell' ? model.bell * 0.55 : strike.zone === 'edge' ? 0.97 : 0.6),
     model.hole,
@@ -253,13 +255,15 @@ export function renderStrike(
   if (bank && !strike.skipFit) applyFit(out, model, edge, sampleRate);
   if (weights && neural && !strike.skipResponse) {
     shapeResponse(out, weights, sampleRate);
-    if (
-      strike.engine === 'matched' &&
-      model.reference &&
-      (edge > 0 || model.reference.eq.bow) &&
-      !strike.underside
-    ) {
-      matchResponse(out, model.reference, sampleRate, velocity, edge, bell);
+    const predicted =
+      strike.engine === 'predictive' && !strike.underside ? buildResponse(model) : undefined;
+    const response = predicted
+      ? { eq: predicted, mix: 1 }
+      : strike.engine === 'matched'
+        ? model.reference
+        : undefined;
+    if (response && (edge > 0 || response.eq.bow) && !strike.underside) {
+      matchResponse(out, response, sampleRate, velocity, edge, bell);
       // The zero-phase filter can move the impact into the first sample.
       for (let i = 0; i < 5; i++) out[i]! *= i / 5;
     }

@@ -5,6 +5,7 @@ const KEYS = {
   type: 'type',
   diameter: 'size',
   weight: 'weight',
+  grams: 'grams',
   bellShape: 'bell',
   bellSize: 'bs',
   bellHeight: 'bh',
@@ -26,6 +27,7 @@ const KEYS = {
 
 const NUMERIC = new Set<keyof CymbalSpec>([
   'diameter',
+  'grams',
   'bellSize',
   'bellHeight',
   'profile',

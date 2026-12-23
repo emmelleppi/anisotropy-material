@@ -94,9 +94,9 @@ def candidates(item):
                    latheTop=base.get('latheTop', cut), latheBottom=cut)
 
 
-def render(options, zones, dynamics, corrections=None):
+def render(options, zones, dynamics, corrections=None, engine=None, exclude=None):
     request = dict(candidates=options, velocities=[VELOCITIES[v] for v in dynamics],
-                   zones=zones, corrections=corrections)
+                   zones=zones, corrections=corrections, engine=engine, exclude=exclude)
     with TemporaryDirectory() as folder:
         info = json.loads(subprocess.check_output(
             ['node', 'scripts/render-matches.mjs', folder], input=json.dumps(request).encode()))

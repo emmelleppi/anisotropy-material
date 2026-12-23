@@ -33,6 +33,61 @@ const modelOf = (type, patch = {}) => {
 const frequencies = (model) =>
   Array.from({ length: model.modeCount }, (_, i) => model.modes[i * acoustics.MODE_STRIDE]);
 
+describe('predictive response', () => {
+  it('loads all build presets with their recorded listing medians and bounded responses', async () => {
+    const { specFromQuery, specToQuery } = await vite.ssrLoadModule('/src/configurator/urlState.ts');
+    const { buildResponse } = await vite.ssrLoadModule('/src/audio/buildResponse.ts');
+    const builds = JSON.parse(readFileSync('scripts/assets/zildjianBuilds.json'));
+    const presets = JSON.parse(readFileSync('src/configurator/buildPresets.json'));
+    assert.equal(new Set(presets.map((p) => p.query)).size, 80);
+    for (const { id, query } of presets) {
+      const spec = specFromQuery(query);
+      assert.equal(specToQuery(spec, '?view=top&sound=predictive'), query);
+      assert.equal(spec.grams, builds[id].grams);
+      const eq = buildResponse(modelOf(spec.type, spec));
+      assert.ok(eq);
+      assert.equal(!!eq.bell, spec.type === 'ride');
+      for (const curve of [eq, eq.bow, eq.bell].filter(Boolean)) {
+        for (const layer of [curve.soft, curve.middle, curve.hard]) {
+          assert.equal(layer.length, 6);
+          assert.ok(layer.every((row) => row.length === 7 && row.every((db) => Math.abs(db) <= 18)));
+        }
+      }
+    }
+  });
+
+  it('predicts without a reference and falls back to Neural outside supported contacts', () => {
+    for (const [type, patch, zone, underside, active] of [
+      ['ride', {}, 'bell', false, true],
+      ['ride', {}, 'bow', false, true],
+      ['crash', {}, 'edge', false, true],
+      ['splash', {}, 'edge', false, true],
+      ['crash', {}, 'bow', false, false],
+      ['ride', {}, 'edge', true, false],
+      ['ride', { bellShape: 'none' }, 'edge', false, false],
+      ['crash', { alloy: 'b8' }, 'edge', false, false],
+      ['china', {}, 'edge', false, false],
+      ['ride', { diameter: 24 }, 'edge', false, false],
+      ['splash', { diameter: 6 }, 'edge', false, false],
+    ]) {
+      const model = modelOf(type, patch);
+      const contact = { ...comparison.fixedContact(zone, 0.55), underside };
+      const render = (engine) =>
+        synth.renderStrike(model, { ...contact, engine }, synth.SAMPLE_RATE, bank);
+      const pcm = render('predictive');
+      assert.ok(pcm.every(Number.isFinite));
+      model.reference = undefined;
+      assert.deepEqual(render('predictive'), pcm);
+      const dry = render('neural');
+      assert.equal(
+        pcm.some((v, i) => v !== dry[i]),
+        active,
+        `${type} ${zone}`
+      );
+    }
+  });
+});
+
 /** Energy-weighted mean frequency of a slice, from zero crossings of the differentiated signal. */
 function brightnessOf(pcm, from, to) {
   let num = 0;

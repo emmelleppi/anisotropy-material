@@ -1,7 +1,9 @@
 import { acousticMatch, matchPresets, type SoundEngine, soundEngine } from '@configurator/acousticMatch';
 import type { StrikeZone } from '@configurator/acoustics';
+import { canPredict } from '@configurator/buildFeatures';
+import builds from '@configurator/buildPresets.json';
 import type { ConfiguratorStore } from '@configurator/ConfiguratorStore';
-import { type CymbalSpec, createSpec, MAX_SEED } from '@configurator/CymbalSpec';
+import { type CymbalSpec, createSpec, MAX_SEED, massLimits, specsEqual } from '@configurator/CymbalSpec';
 import {
   ALLOYS,
   BELL_SHAPES,
@@ -14,6 +16,7 @@ import {
   WEIGHT_CLASSES,
 } from '@configurator/catalog';
 import { deriveShape } from '@configurator/profile';
+import { specFromQuery } from '@configurator/urlState';
 
 export interface ConfiguratorPanelOptions {
   /** Named camera views offered as buttons */
@@ -233,9 +236,18 @@ export class ConfiguratorPanel {
       option.value = value;
       select.append(option);
     }
+    const mass = key === 'weight' ? new Option('', 'grams') : undefined;
+    if (mass) {
+      mass.disabled = true;
+      select.prepend(mass);
+    }
     select.addEventListener('change', () => this.store.update({ [key]: select.value }));
     this.syncs.push((spec) => {
-      select.value = spec[key];
+      if (mass) {
+        mass.hidden = !spec.grams;
+        mass.textContent = `${spec.grams} g · ${WEIGHT_CLASSES[spec.weight].label}`;
+      }
+      select.value = mass && spec.grams ? mass.value : spec[key];
       if (enabled) select.disabled = !enabled(spec);
     });
     return this.field(label, select);
@@ -339,36 +351,66 @@ export class ConfiguratorPanel {
     let saved: CymbalSpec | undefined;
     let savedEngine: SoundEngine = 'hybrid';
     const engine = el('select');
-    const names = { hybrid: 'Hybrid', neural: 'Neural · beta', matched: 'Neural · match' };
+    const names = {
+      hybrid: 'Hybrid',
+      neural: 'Neural · beta',
+      matched: 'Neural · match',
+      predictive: 'Predictive · beta',
+    };
     for (const [key, label] of Object.entries(names)) engine.append(new Option(label, key));
     engine.value = options.sound;
     const mode = () => soundEngine(engine.value);
     const reference = el('a', 'panel__caption');
     reference.style.color = 'inherit';
     const preset = el('select');
-    preset.append(new Option('Custom', ''));
-    preset.options[0]!.disabled = true;
-    for (const type of ['crash', 'ride', 'splash', 'china'] as const) {
-      const group = el('optgroup');
-      group.label = CYMBAL_TYPES[type].label;
-      const entries = matchPresets.filter((p) => p.spec.type === type);
-      entries.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
-      for (const entry of entries) group.append(new Option(entry.name, entry.id));
-      preset.append(group);
-    }
+    const physical = builds.map((p) => ({
+      ...p,
+      name: `Zildjian ${p.model}`,
+      spec: specFromQuery(p.query),
+    }));
+    const entries = () => (mode() === 'predictive' ? physical : matchPresets);
     const presetField = this.field('Reference preset', preset);
+    const populate = () => {
+      presetField.querySelector('label')!.textContent =
+        mode() === 'predictive' ? 'Build preset' : 'Reference preset';
+      preset.replaceChildren(new Option('Custom', ''));
+      preset.options[0]!.disabled = true;
+      for (const type of ['crash', 'ride', 'splash', 'china'] as const) {
+        const group = el('optgroup');
+        group.label = CYMBAL_TYPES[type].label;
+        const list = entries().filter((p) => p.spec.type === type);
+        list.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+        for (const entry of list) group.append(new Option(entry.name, entry.id));
+        if (list.length) preset.append(group);
+      }
+    };
+    populate();
+    const grams = el('input');
+    grams.type = 'range';
+    grams.step = '1';
+    const value = el('output', 'panel__value');
+    const massField = this.field('Mass', grams, value);
+    value.htmlFor = grams.id;
+    grams.addEventListener('input', () => this.store.update({ grams: Number(grams.value) }), {
+      signal: this.listeners.signal,
+    });
     preset.addEventListener(
       'change',
       () => {
-        const entry = matchPresets.find((p) => p.id === preset.value);
+        const entry = entries().find((p) => p.id === preset.value);
         if (entry) this.store.update(entry.spec);
       },
       { signal: this.listeners.signal }
     );
-    engine.addEventListener('change', () => {
-      options.onSound(mode());
-      refresh(this.store.spec);
-    });
+    engine.addEventListener(
+      'change',
+      () => {
+        populate();
+        options.onSound(mode());
+        refresh(this.store.spec);
+      },
+      { signal: this.listeners.signal }
+    );
     let timer: number | undefined;
     const info = el('p', 'panel__caption');
     const status = el('p', 'panel__caption');
@@ -431,9 +473,27 @@ export class ConfiguratorPanel {
     };
     const refresh = (spec: CymbalSpec) => {
       this.stopComparison();
-      reference.hidden = mode() !== 'matched';
+      const predictive = mode() === 'predictive';
+      reference.hidden = mode() !== 'matched' && !predictive;
       presetField.hidden = reference.hidden;
-      if (!reference.hidden) {
+      massField.hidden = !predictive;
+      if (predictive) {
+        const limits = massLimits(spec.diameter);
+        grams.min = String(limits.min);
+        grams.max = String(limits.max);
+        grams.value = String(Math.round(deriveShape(spec).mass * 1000));
+        value.textContent = `${grams.value} g`;
+        const entry = physical.find((p) => specsEqual(p.spec, spec));
+        preset.value = entry?.id ?? '';
+        reference.removeAttribute('href');
+        const zones = spec.type === 'ride' ? 'Bell, bow & edge' : 'Edge only';
+        reference.textContent = canPredict(spec)
+          ? `${zones} · Estimated build` +
+            (entry
+              ? ` · Mass from ${entry.specimens} listing${entry.specimens === 1 ? '' : 's'}${entry.side ? ' · Photo profile' : ''}`
+              : '')
+          : 'Outside training range · using Neural';
+      } else if (!reference.hidden) {
         const target = acousticMatch(spec);
         preset.value = target?.mix === 1 ? target.eq.id : '';
         reference.removeAttribute('href');
@@ -462,7 +522,7 @@ export class ConfiguratorPanel {
         (key) => spec[key] !== saved?.[key]
       );
       const count = changed.length + Number(savedEngine !== mode());
-      info.textContent = `A: ${names[savedEngine]} · ${saved.diameter}″ ${CYMBAL_TYPES[saved.type].label} · ${ALLOYS[saved.alloy].label} · ${WEIGHT_CLASSES[saved.weight].label}`;
+      info.textContent = `A: ${names[savedEngine]} · ${saved.diameter}″ ${CYMBAL_TYPES[saved.type].label} · ${ALLOYS[saved.alloy].label} · ${saved.grams ? `${saved.grams} g` : WEIGHT_CLASSES[saved.weight].label}`;
       save.textContent = 'Replace A';
       status.textContent = this.muted
         ? 'Turn sound on to compare.'
@@ -508,7 +568,7 @@ export class ConfiguratorPanel {
     );
     const field = this.field('Sound engine', engine);
     field.append(reference);
-    return [field, presetField, section];
+    return [field, presetField, massField, section];
   }
 
   private footer(options: ConfiguratorPanelOptions): HTMLElement {

@@ -1,26 +1,28 @@
 import type { CymbalSpec } from './CymbalSpec';
-import { WEIGHT_CLASS_IDS } from './catalog';
+import { WEIGHT_CLASS_IDS, WEIGHT_CLASSES } from './catalog';
 import data from './matchEQ.json';
 import { specFromQuery } from './urlState';
 import zildjian from './zildjianEQ.json';
 
-export type SoundEngine = 'hybrid' | 'neural' | 'matched';
+export type SoundEngine = 'hybrid' | 'neural' | 'matched' | 'predictive';
 export function soundEngine(value: string | null): SoundEngine {
-  return value === 'matched' || value === 'neural' ? value : 'hybrid';
+  return value === 'matched' || value === 'neural' || value === 'predictive' ? value : 'hybrid';
 }
 
-interface ResponseCurve {
+export interface ResponseCurve {
   hard: number[][];
   soft: number[][];
   middle?: number[][];
 }
-interface Reference extends ResponseCurve {
-  id: string;
-  query: string;
+export interface ResponseEQ extends ResponseCurve {
   hardVelocity: number;
   softVelocity?: number;
   bow?: ResponseCurve;
   bell?: ResponseCurve;
+}
+interface Reference extends ResponseEQ {
+  id: string;
+  query: string;
   model?: string;
 }
 // The worker receives only the selected reference in AcousticModel.
@@ -37,7 +39,7 @@ export const matchPresets = /* @__PURE__ */ references.map(({ eq, spec }) => ({
 
 /** Search all compatible presets. Widths are heuristics; the recordings
  * do not contain controlled manufacturing sweeps. */
-export function acousticMatch(spec: CymbalSpec) {
+export function acousticMatch(spec: CymbalSpec, excluded?: ReadonlySet<string>) {
   let best: Reference | undefined;
   let closest = 1;
   const bell = spec.bellShape !== 'none';
@@ -45,6 +47,7 @@ export function acousticMatch(spec: CymbalSpec) {
   const turned = spec.latheTop !== 'none';
   for (const { eq, spec: ref } of references) {
     if (
+      excluded?.has(eq.id) ||
       ref.alloy !== spec.alloy ||
       ref.type !== spec.type ||
       (ref.latheTop === 'none') !== (spec.latheTop === 'none')
@@ -52,7 +55,9 @@ export function acousticMatch(spec: CymbalSpec) {
       continue;
     const distance =
       ((spec.diameter - ref.diameter) / 4) ** 2 +
-      ((WEIGHT_CLASS_IDS.indexOf(spec.weight) - WEIGHT_CLASS_IDS.indexOf(ref.weight)) / 3) ** 2 +
+      (spec.grams
+        ? ((spec.grams * (20 / spec.diameter) ** 2 - WEIGHT_CLASSES[ref.weight].grams20) / 650) ** 2
+        : ((WEIGHT_CLASS_IDS.indexOf(spec.weight) - WEIGHT_CLASS_IDS.indexOf(ref.weight)) / 3) ** 2) +
       (spec.bellShape === ref.bellShape ? 0 : 0.25) +
       (bell ? (spec.bellSize - ref.bellSize) ** 2 + (spec.bellHeight - ref.bellHeight) ** 2 : 0) +
       (spec.profile - ref.profile) ** 2 +

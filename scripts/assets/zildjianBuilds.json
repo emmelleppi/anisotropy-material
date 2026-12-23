@@ -1,0 +1,855 @@
+{
+  "100708": {
+    "family": "a-thin-crash",
+    "photo": "16544156",
+    "listings": ["16-a-thin-crash-cymbal-957g", "16-a-thin-crash-cymbal-964g"],
+    "texture": { "visiblePer100cm2": [56.5, 71.2], "scaleMm": 6.0 },
+    "grams": 960
+  },
+  "100711": {
+    "family": "a-thin-crash",
+    "photo": "10813311",
+    "listings": ["18-a-thin-crash-cymbal-1314g", "18-a-thin-crash-cymbal-1266g"],
+    "texture": { "periodMm": 1.97, "agreement": 0.88, "visiblePer100cm2": [33.6, 37.2], "scaleMm": 6.2 },
+    "grams": 1290
+  },
+  "100714": {
+    "family": "a-fast-crash",
+    "photo": "10813356",
+    "listings": [
+      "14-a-fast-crash-cymbal-698g",
+      "14-a-fast-crash-cymbal-706g",
+      "14-a-fast-crash-cymbal-746g"
+    ],
+    "texture": { "visiblePer100cm2": [11.4, 8.0], "scaleMm": 9.1 },
+    "grams": 706
+  },
+  "100719": {
+    "family": "a-custom-crash",
+    "photo": "10674506",
+    "listings": ["18-a-custom-crash-cymbal-1321g", "18-a-custom-crash-cymbal-1319g"],
+    "texture": { "periodMm": 1.06, "agreement": 0.99, "visiblePer100cm2": [3.9, 4.6], "scaleMm": 11.0 },
+    "grams": 1320
+  },
+  "100723": {
+    "family": "k-dark-thin-crash",
+    "photo": "11969497",
+    "listings": ["17-k-dark-thin-crash-cymbal-1185g"],
+    "side": "k0903_17_k_zildjian_dark_crash_thin_profile_shot.jpg",
+    "texture": {
+      "periodMm": 1.05,
+      "agreement": 0.69,
+      "visiblePer100cm2": [18.6, 22.0],
+      "scaleMm": 10.0
+    },
+    "silhouette": { "bowMm": 18.4, "bellMm": 95.1, "riseMm": 15.8, "rmsPx": 0.61 },
+    "grams": 1185
+  },
+  "100885": {
+    "family": "a-custom-splash",
+    "photo": "10609781",
+    "listings": ["10-a-custom-splash-cymbal-270g", "10-a-custom-splash-cymbal-263g"],
+    "texture": { "periodMm": 1.05, "agreement": 0.91, "visiblePer100cm2": [32.0, 16.7], "scaleMm": 6.6 },
+    "grams": 266
+  },
+  "117903": {
+    "family": "k-dark-medium-ride",
+    "photo": "10785775",
+    "listings": ["22-k-dark-medium-ride-cymbal-2944g", "22-k-dark-medium-ride-cymbal-2892g"],
+    "side": "k0830_22_k_zildjian_dark_medium_ride_profile_shot.jpg",
+    "texture": { "periodMm": 1.8, "agreement": 0.45, "visiblePer100cm2": [30.6, 47.2], "scaleMm": 7.8 },
+    "silhouette": { "bowMm": 30.1, "bellMm": 136.5, "riseMm": 20.2, "rmsPx": 1.27 },
+    "grams": 2918
+  },
+  "122605": {
+    "family": "fx-trash-splash",
+    "photo": "19099953",
+    "listings": ["9-fx-trash-splash-cymbal-200g", "9-fx-trash-splash-cymbal-203g"],
+    "texture": { "periodMm": 0.96, "agreement": 1.0, "visiblePer100cm2": [33.4, 25.9], "scaleMm": 7.9 },
+    "grams": 202
+  },
+  "122606": {
+    "family": "fx-trash-splash",
+    "photo": "19100063",
+    "listings": ["11-fx-trash-splash-cymbal-336g", "11-fx-trash-splash-cymbal-311g"],
+    "texture": { "periodMm": 0.78, "agreement": 0.76, "visiblePer100cm2": [51.4, 46.7], "scaleMm": 6.8 },
+    "grams": 324
+  },
+  "127275": {
+    "family": "a-custom-splash",
+    "photo": "10657201",
+    "listings": ["8-a-custom-splash-cymbal-164g", "8-a-custom-splash-cymbal-169g"],
+    "texture": { "periodMm": 0.82, "agreement": 0.49 },
+    "grams": 166
+  },
+  "127361": {
+    "family": "a-custom-crash",
+    "photo": "10550513",
+    "listings": ["19-a-custom-crash-cymbal-1546g", "19-a-custom-crash-cymbal-1515g"],
+    "texture": { "periodMm": 1.05, "agreement": 0.99, "visiblePer100cm2": [2.8, 5.2], "scaleMm": 9.7 },
+    "grams": 1530
+  },
+  "128371": {
+    "family": "a-medium-ride",
+    "photo": "10570453",
+    "listings": ["20-a-medium-ride-cymbal-2256g", "20-a-medium-ride-cymbal-2211g"],
+    "texture": null,
+    "grams": 2234
+  },
+  "128373": {
+    "family": "a-crash-ride",
+    "photo": "10391707",
+    "listings": ["20-a-crash-ride-cymbal-2003g-a0024-1081123y", "20-a-crash-ride-cymbal-2005g"],
+    "texture": { "periodMm": 1.86, "agreement": 0.51 },
+    "grams": 2004
+  },
+  "134229": {
+    "family": "k-custom-dark-ride",
+    "photo": "10398862",
+    "listings": ["20-k-custom-dark-ride-cymbal-2122g", "20-k-custom-dark-ride-cymbal-2246g"],
+    "side": "k0965_20_k_custom_dark_ride_profile_shot.jpg",
+    "texture": { "periodMm": 1.11, "agreement": 0.88, "visiblePer100cm2": [5.9, 6.1], "scaleMm": 8.7 },
+    "silhouette": { "bowMm": 24.1, "bellMm": 125.9, "riseMm": 22.4, "rmsPx": 1.89 },
+    "grams": 2184
+  },
+  "135866": {
+    "family": "k-custom-dark-crash",
+    "photo": "10398442",
+    "listings": ["17-k-custom-dark-crash-cymbal-1140g", "17-k-custom-dark-crash-cymbal-1110g"],
+    "side": "k0952_17_k_custom_dark_crash_profile_shot.jpg",
+    "texture": { "periodMm": 1.08, "agreement": 1.0, "visiblePer100cm2": [5.6, 4.8], "scaleMm": 9.9 },
+    "silhouette": null,
+    "grams": 1125
+  },
+  "136914": {
+    "family": "k-custom-dark-crash",
+    "photo": "10308879",
+    "listings": ["16-k-custom-dark-crash-cymbal-1013g", "16-k-custom-dark-crash-cymbal-1045g"],
+    "side": "k0951_16_k_custom_dark_crash_profile_shot.jpg",
+    "texture": { "periodMm": 1.06, "agreement": 1.0, "visiblePer100cm2": [33.0, 34.0], "scaleMm": 6.8 },
+    "silhouette": { "bowMm": 16.4, "bellMm": 97.4, "riseMm": 15.2, "rmsPx": 0.76 },
+    "grams": 1029
+  },
+  "136928": {
+    "family": "k-custom-dark-crash",
+    "photo": "10374572",
+    "listings": ["18-k-custom-dark-crash-cymbal-1285g", "18-k-custom-dark-crash-cymbal-1304g"],
+    "side": "k0953_18_k_custom_dark_crash_profile_shot.jpg",
+    "texture": { "periodMm": 1.19, "agreement": 0.7, "visiblePer100cm2": [10.1, 6.8], "scaleMm": 8.9 },
+    "silhouette": { "bowMm": 23.7, "bellMm": 129.0, "riseMm": 24.1, "rmsPx": 2.22 },
+    "grams": 1294
+  },
+  "141228": {
+    "family": "a-sweet-ride",
+    "photo": "10770395",
+    "listings": ["21-a-sweet-ride-cymbal-2530g", "21-a-sweet-ride-cymbal-2339g"],
+    "texture": { "periodMm": 1.88, "agreement": 0.54, "visiblePer100cm2": [18.4, 25.7], "scaleMm": 6.5 },
+    "grams": 2434
+  },
+  "142867": {
+    "family": "k-ride",
+    "photo": "10570538",
+    "listings": ["20-k-ride-cymbal-2418g", "20-k-ride-cymbal-2414g", "20-k-ride-cymbal-2234g"],
+    "side": "k0817_20_k_zildjian_ride_profile_shot.jpg",
+    "texture": { "periodMm": 1.08, "agreement": 0.52, "visiblePer100cm2": [14.4, 18.1], "scaleMm": 7.9 },
+    "silhouette": { "bowMm": 24.7, "bellMm": 131.1, "riseMm": 19.4, "rmsPx": 0.8 },
+    "grams": 2414
+  },
+  "144371": {
+    "family": "a-medium-thin-crash",
+    "photo": "14383498",
+    "listings": ["17-a-medium-thin-crash-cymbal-1201g", "17-a-medium-thin-crash-cymbal-1141g"],
+    "texture": { "periodMm": 0.62, "agreement": 0.57 },
+    "grams": 1171
+  },
+  "158778": {
+    "family": "k-custom-dark-ride",
+    "photo": "8083943",
+    "listings": ["22-k-custom-dark-ride-cymbal-2776g", "22-k-custom-dark-ride-cymbal-2608g"],
+    "side": "k0967_22_k_custom_dark_ride_profile_shot.jpg",
+    "texture": null,
+    "silhouette": { "bowMm": 22.2, "bellMm": 126.2, "riseMm": 23.7, "rmsPx": 2.03 },
+    "grams": 2692
+  },
+  "158789": {
+    "family": "k-custom-dark-splash",
+    "photo": "10610191",
+    "listings": ["10-k-custom-dark-splash-cymbal-261g", "10-k-custom-dark-splash-cymbal-269g"],
+    "texture": { "periodMm": 0.95, "agreement": 0.79, "visiblePer100cm2": [34.6, 39.8], "scaleMm": 7.2 },
+    "grams": 265
+  },
+  "158827": {
+    "family": "k-splash",
+    "photo": "11269298",
+    "listings": ["10-k-splash-cymbal-269g-k0858-1051523b", "10-k-splash-cymbal-253g"],
+    "side": "k0858_10_k_zildjian_splash_profile_shot.jpg",
+    "texture": { "periodMm": 0.54, "agreement": 0.9, "visiblePer100cm2": [6.6, 11.4], "scaleMm": 10.8 },
+    "silhouette": { "bowMm": 11.0, "bellMm": 97.7, "riseMm": 15.4, "rmsPx": 1.23 },
+    "grams": 261
+  },
+  "158828": {
+    "family": "k-splash",
+    "photo": "10332579",
+    "listings": ["12-k-splash-cymbal-452g", "12-k-splash-cymbal-462g"],
+    "side": "k0859_12_k_zildjian_splash_profile_shot.jpg",
+    "texture": { "periodMm": 1.35, "agreement": 0.97, "visiblePer100cm2": [4.9, 14.6], "scaleMm": 11.2 },
+    "silhouette": { "bowMm": 11.2, "bellMm": 88.8, "riseMm": 15.6, "rmsPx": 1.09 },
+    "grams": 457
+  },
+  "158830": {
+    "family": "k-dark-thin-crash",
+    "photo": "10307319",
+    "listings": ["16-k-dark-thin-crash-cymbal-981g-k0902-1111023g", "16-k-dark-thin-crash-cymbal-952g"],
+    "side": "k0902_16_k_zildjian_dark_crash_thin_profile_shot.jpg",
+    "texture": { "periodMm": 1.06, "agreement": 0.97, "visiblePer100cm2": [1.9, 6.9], "scaleMm": 12.0 },
+    "silhouette": { "bowMm": 18.5, "bellMm": 94.0, "riseMm": 14.6, "rmsPx": 0.92 },
+    "grams": 966
+  },
+  "158833": {
+    "family": "k-dark-thin-crash",
+    "photo": "10600497",
+    "listings": [
+      "18-k-dark-thin-crash-cymbal-1334g",
+      "18-k-dark-thin-crash-cymbal-1350g",
+      "18-k-dark-thin-crash-cymbal-1349g"
+    ],
+    "side": "k0904_18_k_zildjian_dark_crash_thin_profile_shot.jpg",
+    "texture": { "periodMm": 1.06, "agreement": 0.89, "visiblePer100cm2": [1.8, 3.8], "scaleMm": 14.0 },
+    "silhouette": { "bowMm": 19.7, "bellMm": 131.8, "riseMm": 22.3, "rmsPx": 0.95 },
+    "grams": 1349
+  },
+  "158834": {
+    "family": "k-dark-thin-crash",
+    "photo": "10720467",
+    "listings": ["19-k-dark-thin-crash-cymbal-1492g", "19-k-dark-thin-crash-cymbal-1572g"],
+    "side": "k0905_19_k_zildjian_dark_crash_thin_profile_shot.jpg",
+    "texture": null,
+    "silhouette": { "bowMm": 20.4, "bellMm": 133.7, "riseMm": 22.5, "rmsPx": 0.94 },
+    "grams": 1532
+  },
+  "158843": {
+    "family": "k-ride",
+    "photo": "10781140",
+    "listings": ["22-k-ride-cymbal-3006g", "22-k-ride-cymbal-3095g"],
+    "side": "k0819_22_k_zildjian_ride_profile_shot.jpg",
+    "texture": { "periodMm": 1.44, "agreement": 0.48, "visiblePer100cm2": [9.0, 19.0], "scaleMm": 11.6 },
+    "silhouette": { "bowMm": 25.5, "bellMm": 132.3, "riseMm": 21.6, "rmsPx": 1.36 },
+    "grams": 3050
+  },
+  "159911": {
+    "family": "fx-crash-of-doom",
+    "photo": "19100448",
+    "listings": ["20-fx-crash-of-doom-cymbal-1970g", "20-fx-crash-of-doom-cymbal-1934g"],
+    "texture": { "periodMm": 2.05, "agreement": 0.47, "visiblePer100cm2": [54.7, 38.3], "scaleMm": 6.7 },
+    "grams": 1952
+  },
+  "163596": {
+    "family": "a-medium-thin-crash",
+    "photo": "10538348",
+    "listings": ["19-a-medium-thin-crash-cymbal-1659g", "19-a-medium-thin-crash-cymbal-1586g"],
+    "texture": null,
+    "grams": 1622
+  },
+  "169233": {
+    "family": "a-armand-beautiful-baby-ride",
+    "photo": "10580683",
+    "listings": [
+      "19-a-armand-beautiful-baby-ride-cymbal-1834g",
+      "19-a-armand-beautiful-baby-ride-cymbal-1848g"
+    ],
+    "texture": { "periodMm": 1.67, "agreement": 0.51, "visiblePer100cm2": [1.2, 2.7], "scaleMm": 16.3 },
+    "grams": 1841
+  },
+  "172165": {
+    "family": "a-splash",
+    "photo": "11269423",
+    "listings": ["10-a-splash-cymbal-264g", "10-a-splash-cymbal-286g"],
+    "texture": null,
+    "grams": 275
+  },
+  "172621": {
+    "family": "k-custom-high-definition-ride",
+    "photo": "11563569",
+    "listings": [
+      "22-k-custom-high-definition-ride-cymbal-2790g-k0989-1021623h",
+      "22-k-custom-high-definition-ride-cymbal-2816g"
+    ],
+    "side": "k0989_22_k_custom_high_definition_ride_profile_shot.jpg",
+    "texture": { "visiblePer100cm2": [35.9, 43.5], "scaleMm": 8.7 },
+    "silhouette": { "bowMm": 32.2, "bellMm": 126.5, "riseMm": 15.9, "rmsPx": 1.15 },
+    "grams": 2803
+  },
+  "175858": {
+    "family": "a-medium-ride",
+    "photo": "10420286",
+    "listings": ["22-a-medium-ride-cymbal-2836g", "22-a-medium-ride-cymbal-2851g"],
+    "texture": null,
+    "grams": 2844
+  },
+  "176308": {
+    "family": "a-medium-thin-crash",
+    "photo": "10350817",
+    "listings": [
+      "16-a-medium-thin-crash-cymbal-952g-a0230-1071119i",
+      "16-a-medium-thin-crash-cymbal-976g"
+    ],
+    "texture": null,
+    "grams": 964
+  },
+  "183901": {
+    "family": "a-medium-thin-crash",
+    "photo": "10444310",
+    "listings": ["18-a-medium-thin-crash-cymbal-1403g", "18-a-medium-thin-crash-cymbal-1362g"],
+    "texture": { "periodMm": 1.36, "agreement": 0.74 },
+    "grams": 1382
+  },
+  "185032": {
+    "family": "k-custom-fast-crash",
+    "photo": "7355800",
+    "listings": [
+      "16-k-custom-fast-crash-cymbal-942g-k0982-1050823f",
+      "16-k-custom-fast-crash-cymbal-953g"
+    ],
+    "side": "k0982_16_k_custom_fast_crash_profile_shot.jpg",
+    "texture": null,
+    "silhouette": null,
+    "grams": 948
+  },
+  "198752": {
+    "family": "k-custom-hybrid-splash",
+    "photo": "19155823",
+    "listings": [
+      "9-k-custom-hybrid-splash-cymbal-242g-k1209-1052522v",
+      "9-k-custom-hybrid-splash-cymbal-245g"
+    ],
+    "texture": null,
+    "grams": 244
+  },
+  "198793": {
+    "family": "k-custom-hybrid-crash",
+    "photo": "14381328",
+    "listings": [
+      "17-k-custom-hybrid-crash-cymbal-1242g-k1217-1052114qqq",
+      "17-k-custom-hybrid-crash-cymbal-1128g"
+    ],
+    "side": "k1217_17_k_custom_hybrid_crash_profile_shot.jpg",
+    "texture": { "periodMm": 1.28, "agreement": 0.39, "visiblePer100cm2": [12.7, 20.6], "scaleMm": 8.7 },
+    "silhouette": null,
+    "grams": 1185
+  },
+  "198797": {
+    "family": "k-custom-hybrid-crash",
+    "photo": null,
+    "listings": ["19-k-custom-hybrid-crash-cymbal-1698g", "19-k-custom-hybrid-crash-cymbal-1703g"],
+    "side": "k1219_19_k_custom_hybrid_crash_profile_shot.jpg",
+    "silhouette": null,
+    "grams": 1700
+  },
+  "198899": {
+    "family": "a-custom-ride",
+    "photo": "10396257",
+    "listings": ["20-a-custom-ride-cymbal-2286g-a20518-1100522g", "20-a-custom-ride-cymbal-2265g"],
+    "texture": { "periodMm": 1.46, "agreement": 0.98, "visiblePer100cm2": [9.6, 3.1], "scaleMm": 8.3 },
+    "grams": 2276
+  },
+  "213116": {
+    "family": "k-constantinople-crash",
+    "photo": "11240434",
+    "listings": [
+      "18-k-constantinople-crash-cymbal-1373g",
+      "18-k-constantinople-crash-cymbal-1351g",
+      "18-k-constantinople-crash-cymbal-1300g",
+      "18-k-constantinople-crash-cymbal-1280g",
+      "18-k-constantinople-crash-cymbal-1357g"
+    ],
+    "side": "k1068_18_k_constantinople_crash_profile_shot.jpg",
+    "texture": { "periodMm": 1.42, "agreement": 0.54, "visiblePer100cm2": [17.6, 13.5], "scaleMm": 8.9 },
+    "silhouette": { "bowMm": 19.4, "bellMm": 123.7, "riseMm": 25.8, "rmsPx": 2.18 },
+    "grams": 1351
+  },
+  "217639": {
+    "family": "k-constantinople-medium-ride",
+    "photo": "10929104",
+    "listings": [
+      "20-k-constantinople-medium-ride-cymbal-2027g",
+      "20-k-constantinople-medium-ride-cymbal-2105g"
+    ],
+    "side": "k1016_20_k_constantinople_medium_ride_profile_shot.jpg",
+    "texture": { "periodMm": 1.75, "agreement": 0.48, "visiblePer100cm2": [54.0, 50.3], "scaleMm": 7.5 },
+    "silhouette": { "bowMm": 26.6, "bellMm": 109.0, "riseMm": 16.6, "rmsPx": 2.29 },
+    "grams": 2066
+  },
+  "217646": {
+    "family": "k-constantinople-medium-ride",
+    "photo": "7361233",
+    "listings": [
+      "22-k-constantinople-medium-ride-cymbal-2583g-k1020-1030424j",
+      "22-k-constantinople-medium-ride-cymbal-2540g",
+      "22-k-constantinople-medium-ride-cymbal-2613g",
+      "22-k-constantinople-medium-ride-cymbal-2536g"
+    ],
+    "side": "k1020_22_k_constantinople_medium_ride_profile_shot.jpg",
+    "texture": { "periodMm": 2.12, "agreement": 0.52, "visiblePer100cm2": [25.9, 36.2], "scaleMm": 7.7 },
+    "silhouette": null,
+    "grams": 2562
+  },
+  "226677": {
+    "family": "k-constantinople-crash",
+    "photo": "11020156",
+    "listings": ["16-k-constantinople-crash-cymbal-1034g", "16-k-constantinople-crash-cymbal-992g"],
+    "side": "k1066_16_k_constantinople_crash_profile_shot.jpg",
+    "texture": { "periodMm": 2.15, "agreement": 0.48, "visiblePer100cm2": [47.6, 43.0], "scaleMm": 7.4 },
+    "silhouette": { "bowMm": 15.8, "bellMm": 89.0, "riseMm": 12.0, "rmsPx": 1.52 },
+    "grams": 1013
+  },
+  "240701": {
+    "family": "k-custom-hybrid-crash",
+    "photo": "10975476",
+    "listings": [
+      "16-k-custom-hybrid-crash-cymbal-1123g-k1216-1091620m",
+      "16-k-custom-hybrid-crash-cymbal-1090g"
+    ],
+    "side": "k1216_16_k_custom_hybrid_crash_profile_shot.jpg",
+    "texture": { "periodMm": 1.84, "agreement": 0.52, "visiblePer100cm2": [7.5, 3.5], "scaleMm": 13.5 },
+    "silhouette": { "bowMm": 19.0, "bellMm": 95.9, "riseMm": 15.1, "rmsPx": 1.15 },
+    "grams": 1106
+  },
+  "248163": {
+    "family": "a-custom-efx-crash",
+    "photo": "10517143",
+    "listings": [
+      "14-a-custom-efx-crash-cymbal-648g-a20814-1092821b",
+      "14-a-custom-efx-crash-cymbal-714g"
+    ],
+    "texture": { "periodMm": 1.13, "agreement": 0.87, "visiblePer100cm2": [13.2, 7.6], "scaleMm": 6.8 },
+    "grams": 681
+  },
+  "251405": {
+    "family": "k-custom-hybrid-crash",
+    "photo": "10600747",
+    "listings": [
+      "18-k-custom-hybrid-crash-cymbal-1442g",
+      "18-k-custom-hybrid-crash-cymbal-1386g",
+      "18-k-custom-hybrid-crash-cymbal-1361g"
+    ],
+    "side": "k1218_18_k_custom_hybrid_crash_profile_shot.jpg",
+    "texture": { "periodMm": 1.28, "agreement": 0.38, "visiblePer100cm2": [2.9, 3.6], "scaleMm": 15.7 },
+    "silhouette": { "bowMm": 22.4, "bellMm": 130.0, "riseMm": 21.5, "rmsPx": 1.45 },
+    "grams": 1386
+  },
+  "253789": {
+    "family": "k-custom-hybrid-ride",
+    "photo": "10767864",
+    "listings": ["21-k-custom-hybrid-ride-cymbal-2988g", "21-k-custom-hybrid-ride-cymbal-2906g"],
+    "side": "k0999_21_k_custom_hybrid_ride_profile_shot.jpg",
+    "texture": { "periodMm": 1.72, "agreement": 0.37, "visiblePer100cm2": [43.6, 50.7], "scaleMm": 6.5 },
+    "silhouette": null,
+    "grams": 2947
+  },
+  "268667": {
+    "family": "a-custom-efx",
+    "photo": "10675246",
+    "listings": ["18-a-custom-efx-cymbal-1162g", "18-a-custom-efx-cymbal-1237g"],
+    "texture": { "periodMm": 1.38, "agreement": 0.99, "visiblePer100cm2": [4.7, 12.5], "scaleMm": 8.2 },
+    "grams": 1200
+  },
+  "295733": {
+    "family": "k-constantinople-overhammered-thin-ride",
+    "photo": "11122290",
+    "listings": [
+      "22-k-constantinople-overhammered-thin-ride-cymbal-2285g",
+      "22-k-constantinople-overhammered-thin-ride-cymbal-2197g",
+      "22-k-constantinople-overhammered-thin-ride-cymbal-2021g",
+      "22-k-constantinople-overhammered-thin-ride-cymbal-2126g"
+    ],
+    "texture": {
+      "periodMm": 1.17,
+      "agreement": 0.76,
+      "visiblePer100cm2": [47.6, 41.3],
+      "scaleMm": 10.1
+    },
+    "grams": 2162
+  },
+  "313964": {
+    "family": "a-medium-thin-crash",
+    "photo": "10847491",
+    "listings": [
+      "20-a-medium-thin-crash-cymbal-1963g-a0234-1101123r",
+      "20-a-medium-thin-crash-cymbal-1981g"
+    ],
+    "texture": { "visiblePer100cm2": [9.4, 12.4], "scaleMm": 7.5 },
+    "grams": 1972
+  },
+  "314927": {
+    "family": "k-constantinople-medium-thin-low-ride",
+    "photo": "7201987",
+    "listings": [
+      "22-k-constantinople-medium-thin-low-ride-cymbal-2499g",
+      "22-k-constantinople-medium-thin-low-ride-cymbal-2489g",
+      "22-k-constantinople-medium-thin-low-ride-cymbal-2475g",
+      "22-k-constantinople-medium-thin-low-ride-cymbal-2396g"
+    ],
+    "texture": { "periodMm": 2.12, "agreement": 0.53, "visiblePer100cm2": [25.5, 17.6], "scaleMm": 7.7 },
+    "grams": 2482
+  },
+  "337166": {
+    "family": "k-dark-thin-crash",
+    "photo": "11725998",
+    "listings": ["20-k-dark-thin-crash-cymbal-1988g", "20-k-dark-thin-crash-cymbal-1770g"],
+    "side": "k0912_20_k_zildjian_dark_crash_thin_profile_shot.jpg",
+    "texture": { "periodMm": 1.11, "agreement": 0.96, "visiblePer100cm2": [7.8, 6.3], "scaleMm": 7.9 },
+    "silhouette": { "bowMm": 22.2, "bellMm": 146.1, "riseMm": 22.9, "rmsPx": 1.14 },
+    "grams": 1879
+  },
+  "344341": {
+    "family": "k-crash-ride",
+    "photo": "11663158",
+    "listings": [
+      "21-k-crash-ride-cymbal-brilliant-2388g-k20835-1052423g",
+      "21-k-crash-ride-cymbal-brilliant-2389g"
+    ],
+    "side": "k20835_21_k_zildjian_crash_ride_profile_shot.jpg",
+    "texture": { "visiblePer100cm2": [39.1, 42.7], "scaleMm": 9.0 },
+    "silhouette": { "bowMm": 25.4, "bellMm": 146.4, "riseMm": 21.6, "rmsPx": 2.09 },
+    "grams": 2388
+  },
+  "348212": {
+    "family": "k-efx",
+    "photo": "19100508",
+    "listings": ["16-k-efx-cymbal-974g", "16-k-efx-cymbal-924g"],
+    "side": "k0890_16_k_zildjian_efx_profile_shot.jpg",
+    "texture": { "periodMm": 0.97, "agreement": 1.0, "visiblePer100cm2": [15.4, 18.0], "scaleMm": 9.6 },
+    "silhouette": { "bowMm": 17.0, "bellMm": 95.4, "riseMm": 15.8, "rmsPx": 0.98 },
+    "grams": 949
+  },
+  "360861": {
+    "family": "k-custom-hybrid-trash-smash",
+    "photo": "9777828",
+    "listings": [
+      "19-k-custom-hybrid-trash-smash-cymbal-1628g",
+      "19-k-custom-hybrid-trash-smash-cymbal-1723g",
+      "19-k-custom-hybrid-trash-smash-cymbal-1720g",
+      "19-k-custom-hybrid-trash-smash-cymbal-1676g"
+    ],
+    "side": "k0954_19_k_custom_hybrid_trash_smash_profile_shot.jpg",
+    "texture": { "periodMm": 2.35, "agreement": 0.81, "visiblePer100cm2": [41.9, 45.8], "scaleMm": 6.9 },
+    "silhouette": { "bowMm": 23.9, "bellMm": 146.8, "riseMm": 14.9, "rmsPx": 2.22 },
+    "grams": 1698
+  },
+  "360875": {
+    "family": "k-constantinople-renaissance-ride",
+    "photo": "11690303",
+    "listings": [
+      "22-k-constantinople-renaissance-ride-cymbal-2568g",
+      "22-k-constantinople-renaissance-ride-cymbal-2630g",
+      "22-k-constantinople-renaissance-ride-cymbal-2366g"
+    ],
+    "texture": { "periodMm": 1.8, "agreement": 0.61, "visiblePer100cm2": [28.7, 29.5], "scaleMm": 10.9 },
+    "grams": 2568
+  },
+  "360876": {
+    "family": "k-constantinople-renaissance-ride",
+    "photo": "20217261",
+    "listings": [
+      "20-k-constantinople-renaissance-ride-cymbal-1863g",
+      "20-k-constantinople-renaissance-ride-cymbal-1849g",
+      "20-k-constantinople-renaissance-ride-cymbal-1861g"
+    ],
+    "side": "k1118_20_k_constantinople_renaissance_ride_profile_shot.jpg",
+    "texture": { "periodMm": 1.27, "agreement": 0.7, "visiblePer100cm2": [21.2, 12.7], "scaleMm": 14.4 },
+    "silhouette": { "bowMm": 24.3, "bellMm": 144.2, "riseMm": 14.6, "rmsPx": 1.36 },
+    "grams": 1861
+  },
+  "372306": {
+    "family": "k-custom-dark-crash",
+    "photo": "10665571",
+    "listings": ["19-k-custom-dark-crash-cymbal-1593g", "19-k-custom-dark-crash-cymbal-1526g"],
+    "side": "k0978_19_k_custom_dark_crash_profile_shot.jpg",
+    "texture": { "periodMm": 1.05, "agreement": 0.95, "visiblePer100cm2": [18.2, 20.7], "scaleMm": 7.4 },
+    "silhouette": { "bowMm": 21.6, "bellMm": 127.8, "riseMm": 26.1, "rmsPx": 2.12 },
+    "grams": 1560
+  },
+  "372307": {
+    "family": "k-custom-dark-crash",
+    "photo": "10665506",
+    "listings": ["20-k-custom-dark-crash-cymbal-1892g", "20-k-custom-dark-crash-cymbal-1857g"],
+    "side": "k0979_20_k_custom_dark_crash_profile_shot.jpg",
+    "texture": { "periodMm": 1.13, "agreement": 0.96, "visiblePer100cm2": [42.5, 42.3], "scaleMm": 7.3 },
+    "silhouette": { "bowMm": 25.1, "bellMm": 140.8, "riseMm": 22.6, "rmsPx": 1.18 },
+    "grams": 1874
+  },
+  "407201": {
+    "family": "k-custom-special-dry-splash",
+    "photo": "11830010",
+    "listings": [
+      "10-k-custom-special-dry-splash-cymbal-297g",
+      "10-k-custom-special-dry-splash-cymbal-285g"
+    ],
+    "texture": { "periodMm": 0.97, "agreement": 0.87, "visiblePer100cm2": [24.5, 17.9], "scaleMm": 7.2 },
+    "grams": 291
+  },
+  "407205": {
+    "family": "k-custom-special-dry-crash",
+    "photo": "11830035",
+    "listings": ["16-k-custom-special-dry-crash-cymbal-885g"],
+    "texture": { "periodMm": 1.03, "agreement": 0.97, "visiblePer100cm2": [16.9, 10.2], "scaleMm": 9.4 },
+    "grams": 885
+  },
+  "407209": {
+    "family": "k-custom-special-dry-trash-crash",
+    "photo": "14008877",
+    "listings": [
+      "17-k-custom-special-dry-trash-crash-cymbal-951g",
+      "17-k-custom-special-dry-trash-crash-cymbal-969g"
+    ],
+    "texture": { "periodMm": 1.22, "agreement": 0.81, "visiblePer100cm2": [8.4, 10.0], "scaleMm": 11.6 },
+    "grams": 960
+  },
+  "407235": {
+    "family": "k-custom-special-dry-crash",
+    "photo": "12395447",
+    "listings": [
+      "20-k-custom-special-dry-crash-cymbal-1662g",
+      "20-k-custom-special-dry-crash-cymbal-1661g"
+    ],
+    "texture": { "periodMm": 1.48, "agreement": 0.93, "visiblePer100cm2": [27.8, 25.0], "scaleMm": 9.4 },
+    "grams": 1662
+  },
+  "407258": {
+    "family": "k-custom-special-dry-ride",
+    "photo": "14013972",
+    "listings": [
+      "21-k-custom-special-dry-ride-cymbal-2379g",
+      "21-k-custom-special-dry-ride-cymbal-2229g"
+    ],
+    "texture": { "periodMm": 1.3, "agreement": 0.92, "visiblePer100cm2": [28.0, 19.2], "scaleMm": 12.1 },
+    "grams": 2304
+  },
+  "418657": {
+    "family": "k-light-ride",
+    "photo": "12422902",
+    "listings": [
+      "22-k-light-ride-cymbal-2361g",
+      "22-k-light-ride-cymbal-2527g",
+      "22-k-light-ride-cymbal-2417g"
+    ],
+    "side": "k0832_22_k_zildjian_light_ride_profile_shot.jpg",
+    "texture": { "periodMm": 1.13, "agreement": 1.0, "visiblePer100cm2": [28.6, 21.5], "scaleMm": 11.9 },
+    "silhouette": { "bowMm": 25.3, "bellMm": 126.9, "riseMm": 21.5, "rmsPx": 2.24 },
+    "grams": 2417
+  },
+  "430939": {
+    "family": "k-sweet-crash",
+    "photo": "12873947",
+    "listings": ["16-k-sweet-crash-cymbal-985g", "16-k-sweet-crash-cymbal-903g"],
+    "side": "k0702_16_k_zildjian_sweet_crash_profile_shot.jpg",
+    "texture": { "periodMm": 1.07, "agreement": 0.73, "visiblePer100cm2": [4.6, 4.3], "scaleMm": 13.1 },
+    "silhouette": { "bowMm": 17.6, "bellMm": 108.4, "riseMm": 16.0, "rmsPx": 0.51 },
+    "grams": 944
+  },
+  "430940": {
+    "family": "k-sweet-crash",
+    "photo": "12873977",
+    "listings": [
+      "17-k-sweet-crash-cymbal-1194g",
+      "17-k-sweet-crash-cymbal-1059g",
+      "17-k-sweet-crash-cymbal-1164g"
+    ],
+    "side": "k0703_17_k_zildjian_sweet_crash_profile_shot.jpg",
+    "texture": { "periodMm": 1.24, "agreement": 1.0, "visiblePer100cm2": [12.0, 11.8], "scaleMm": 11.9 },
+    "silhouette": { "bowMm": 21.4, "bellMm": 104.1, "riseMm": 14.9, "rmsPx": 0.55 },
+    "grams": 1164
+  },
+  "430941": {
+    "family": "k-sweet-crash",
+    "photo": "12873887",
+    "listings": ["18-k-sweet-crash-cymbal-1308g", "18-k-sweet-crash-cymbal-1254g"],
+    "side": "k0704_18_k_zildjian_sweet_crash_profile_shot.jpg",
+    "texture": { "periodMm": 1.17, "agreement": 1.0, "visiblePer100cm2": [2.4, 4.1], "scaleMm": 14.2 },
+    "silhouette": { "bowMm": 26.9, "bellMm": 141.8, "riseMm": 21.1, "rmsPx": 1.75 },
+    "grams": 1281
+  },
+  "430942": {
+    "family": "k-sweet-crash",
+    "photo": "12874322",
+    "listings": ["19-k-sweet-crash-cymbal-1479g", "19-k-sweet-crash-cymbal-1473g"],
+    "side": "k0705_19_k_zildjian_sweet_crash_profile_shot.jpg",
+    "texture": { "periodMm": 1.26, "agreement": 0.95, "visiblePer100cm2": [9.8, 7.3], "scaleMm": 10.3 },
+    "silhouette": { "bowMm": 22.2, "bellMm": 145.0, "riseMm": 23.9, "rmsPx": 0.76 },
+    "grams": 1476
+  },
+  "430943": {
+    "family": "k-sweet-crash",
+    "photo": "12874447",
+    "listings": [
+      "20-k-sweet-crash-cymbal-1703g",
+      "20-k-sweet-crash-cymbal-1652g",
+      "20-k-sweet-crash-cymbal-1664g"
+    ],
+    "side": "k0712_20_k_zildjian_sweet_crash_profile_shot.jpg",
+    "texture": { "periodMm": 1.08, "agreement": 1.0, "visiblePer100cm2": [5.9, 6.3], "scaleMm": 10.7 },
+    "silhouette": { "bowMm": 20.6, "bellMm": 165.4, "riseMm": 26.1, "rmsPx": 1.2 },
+    "grams": 1664
+  },
+  "430944": {
+    "family": "k-sweet-ride",
+    "photo": "12874352",
+    "listings": ["21-k-sweet-ride-cymbal-2399g", "21-k-sweet-ride-cymbal-2450g"],
+    "side": "k0731_21_k_zildjian_sweet_ride_profile_shot.jpg",
+    "texture": {
+      "periodMm": 0.75,
+      "agreement": 0.66,
+      "visiblePer100cm2": [18.4, 13.3],
+      "scaleMm": 11.5
+    },
+    "silhouette": { "bowMm": 25.0, "bellMm": 145.8, "riseMm": 22.3, "rmsPx": 1.07 },
+    "grams": 2424
+  },
+  "430945": {
+    "family": "k-sweet-ride",
+    "photo": "12874207",
+    "listings": [
+      "23-k-sweet-ride-cymbal-2939g-k0732-1032823m",
+      "23-k-sweet-ride-cymbal-2895g",
+      "23-k-sweet-ride-cymbal-3007g",
+      "23-k-sweet-ride-cymbal-2970g"
+    ],
+    "texture": { "periodMm": 0.71, "agreement": 0.6, "visiblePer100cm2": [5.6, 14.4], "scaleMm": 11.9 },
+    "grams": 2954
+  },
+  "430949": {
+    "family": "a-uptown-ride",
+    "photo": "12874007",
+    "listings": ["18-a-uptown-ride-cymbal-1686g-a0119-1040723c", "18-a-uptown-ride-cymbal-1693g"],
+    "texture": null,
+    "grams": 1690
+  },
+  "456102": {
+    "family": "k-cluster-crash",
+    "photo": "13892621",
+    "listings": [
+      "16-k-cluster-crash-cymbal-938g-k0931-1123020j",
+      "16-k-cluster-crash-cymbal-950g-k0931-1091323d"
+    ],
+    "side": "k0931_16_k_zildjian_cluster_crash_profile_shot.jpg",
+    "texture": { "periodMm": 1.04, "agreement": 0.55, "visiblePer100cm2": [4.2, 3.9], "scaleMm": 14.6 },
+    "silhouette": { "bowMm": 20.5, "bellMm": 110.0, "riseMm": 15.0, "rmsPx": 1.51 },
+    "grams": 944
+  },
+  "456103": {
+    "family": "k-cluster-crash",
+    "photo": "13884226",
+    "listings": ["18-k-cluster-crash-cymbal-1317g", "18-k-cluster-crash-cymbal-1259g"],
+    "side": "k0933_18_k_zildjian_cluster_crash_profile_shot.jpg",
+    "texture": { "periodMm": 1.16, "agreement": 0.81, "visiblePer100cm2": [1.0, 4.3], "scaleMm": 13.9 },
+    "silhouette": { "bowMm": 21.5, "bellMm": 146.5, "riseMm": 23.1, "rmsPx": 1.3 },
+    "grams": 1288
+  },
+  "456105": {
+    "family": "k-cluster-crash",
+    "photo": "13911816",
+    "listings": ["20-k-cluster-crash-cymbal-1662g", "20-k-cluster-crash-cymbal-1726g"],
+    "side": "k0935_20_k_zildjian_cluster_crash_profile_shot.jpg",
+    "texture": { "periodMm": 1.25, "agreement": 0.92, "visiblePer100cm2": [3.1, 6.2], "scaleMm": 15.4 },
+    "silhouette": { "bowMm": 24.5, "bellMm": 163.0, "riseMm": 25.8, "rmsPx": 1.38 },
+    "grams": 1694
+  },
+  "480880": {
+    "family": "i-splash",
+    "photo": "14865255",
+    "listings": [],
+    "texture": { "periodMm": 0.97, "agreement": 0.53, "visiblePer100cm2": [49.3, 66.7], "scaleMm": 6.3 }
+  },
+  "480883": {
+    "family": "i-crash",
+    "photo": "14912240",
+    "listings": [],
+    "texture": { "periodMm": 1.09, "agreement": 0.98, "visiblePer100cm2": [54.0, 52.8], "scaleMm": 6.0 }
+  },
+  "480887": {
+    "family": "i-crash",
+    "photo": "14864845",
+    "listings": [],
+    "texture": { "periodMm": 1.1, "agreement": 0.93, "visiblePer100cm2": [78.2, 72.4], "scaleMm": 6.1 }
+  },
+  "480891": {
+    "family": "i-crash",
+    "photo": "14797556",
+    "listings": [],
+    "texture": { "periodMm": 1.05, "agreement": 0.86, "visiblePer100cm2": [45.6, 41.9], "scaleMm": 6.1 }
+  },
+  "480896": {
+    "family": "i-crash-ride",
+    "photo": "14829321",
+    "listings": [],
+    "texture": { "periodMm": 1.47, "agreement": 0.46, "visiblePer100cm2": [49.6, 40.4], "scaleMm": 8.7 }
+  },
+  "480898": {
+    "family": "i-ride",
+    "photo": "14906845",
+    "listings": [],
+    "texture": { "periodMm": 1.51, "agreement": 0.53, "visiblePer100cm2": [42.2, 34.7], "scaleMm": 6.9 }
+  },
+  "480954": {
+    "family": "planet-z-crash",
+    "photo": "14849625",
+    "listings": [],
+    "texture": { "visiblePer100cm2": [33.0, 20.8], "scaleMm": 7.2 }
+  },
+  "572217": {
+    "family": "k-paper-thin-crash",
+    "photo": "18911156",
+    "listings": ["18-k-paper-thin-crash-cymbal-1174g", "18-k-paper-thin-crash-cymbal-1198g"],
+    "texture": { "periodMm": 1.3, "agreement": 0.84 },
+    "grams": 1186
+  },
+  "572218": {
+    "family": "k-paper-thin-crash",
+    "photo": "19580555",
+    "listings": ["19-k-paper-thin-crash-cymbal-1316g", "19-k-paper-thin-crash-cymbal-1390g"],
+    "texture": { "periodMm": 1.31, "agreement": 0.81 },
+    "grams": 1353
+  },
+  "572219": {
+    "family": "k-paper-thin-crash",
+    "photo": "19376781",
+    "listings": ["20-k-paper-thin-crash-cymbal-1505g", "20-k-paper-thin-crash-cymbal-1448g"],
+    "texture": { "periodMm": 1.34, "agreement": 0.7, "visiblePer100cm2": [12.0, 13.4], "scaleMm": 11.2 },
+    "grams": 1476
+  },
+  "572220": {
+    "family": "k-paper-thin-crash",
+    "photo": "19378086",
+    "listings": ["21-k-paper-thin-crash-cymbal-1833g"],
+    "texture": { "periodMm": 1.1, "agreement": 0.91, "visiblePer100cm2": [3.1, 1.6], "scaleMm": 12.2 },
+    "grams": 1833
+  },
+  "572221": {
+    "family": "k-paper-thin-crash",
+    "photo": "18911501",
+    "listings": ["22-k-paper-thin-crash-cymbal-2023g", "22-k-paper-thin-crash-cymbal-2000g"],
+    "texture": { "periodMm": 1.03, "agreement": 0.85, "visiblePer100cm2": [0.6, 3.3], "scaleMm": 11.6 },
+    "grams": 2012
+  },
+  "589098": {
+    "family": "z-custom-mega-bell-ride",
+    "photo": "19051838",
+    "listings": ["21-z-custom-mega-bell-ride-cymbal-3937g"],
+    "texture": { "periodMm": 1.32, "agreement": 0.5, "visiblePer100cm2": [35.2, 24.2], "scaleMm": 8.4 },
+    "grams": 3937
+  },
+  "613515": {
+    "family": "k-projection-ride",
+    "photo": "20062214",
+    "listings": ["21-k-projection-ride-cymbal-2584g", "21-k-projection-ride-cymbal-2703g"],
+    "texture": { "periodMm": 1.72, "agreement": 0.58, "visiblePer100cm2": [0.7, 2.7], "scaleMm": 6.9 },
+    "grams": 2644
+  },
+  "617671": {
+    "family": "kerope-thin-high-ride",
+    "photo": "20096074",
+    "listings": ["20-kerope-thin-high-ride-cymbal-1788g", "20-kerope-thin-high-ride-cymbal-1775g"],
+    "texture": { "periodMm": 1.3, "agreement": 0.86, "visiblePer100cm2": [71.1, 68.5], "scaleMm": 7.8 },
+    "grams": 1782
+  }
+}

@@ -20,6 +20,7 @@ export class ConfiguratorStore {
     const changesType = patch.type !== undefined && patch.type !== this.current.type;
     const kept: Partial<CymbalSpec> = { ...this.current };
     if (changesType) for (const field of SHAPE_FIELDS) delete kept[field];
+    if (patch.weight !== undefined || patch.diameter !== undefined) delete kept.grams;
     const next = normalizeSpec({ ...kept, ...patch });
     if (specsEqual(next, this.current)) return;
     const previous = this.current;

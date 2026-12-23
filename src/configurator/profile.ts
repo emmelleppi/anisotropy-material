@@ -47,7 +47,9 @@ export function deriveShape(spec: CymbalSpec): CymbalShape {
   const bowHeight = radius * lerp(SHAPE_RANGES.bowHeightRatio, spec.profile);
   const flangeStart = radius * (1 - info.flange);
   const edgeRatio = lerp(SHAPE_RANGES.edgeThicknessRatio, spec.taper);
-  const mass = (WEIGHT_CLASSES[spec.weight].grams20 / 1000) * (spec.diameter / 20) ** 2;
+  const mass = spec.grams
+    ? spec.grams / 1000
+    : (WEIGHT_CLASSES[spec.weight].grams20 / 1000) * (spec.diameter / 20) ** 2;
 
   const bow = (r: number): number => bowHeight * (1 - (r / radius) ** 2);
   const height = (r: number): number => {

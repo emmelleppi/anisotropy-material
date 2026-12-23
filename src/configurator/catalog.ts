@@ -65,7 +65,7 @@ type ShapeDefaults = Pick<
 >;
 
 /** How the metal is worked. Shared by every type, and kept when the type changes. */
-export const SURFACE_DEFAULTS: Omit<CymbalSpec, 'type' | keyof ShapeDefaults> = {
+export const SURFACE_DEFAULTS: Omit<CymbalSpec, 'type' | 'grams' | keyof ShapeDefaults> = {
   alloy: 'b20',
   hammerPattern: 'hand',
   hammerDensity: 0.5,

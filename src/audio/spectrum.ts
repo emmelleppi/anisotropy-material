@@ -1,3 +1,4 @@
+import type { ResponseEQ } from '@configurator/acousticMatch';
 import type { AcousticModel } from '@configurator/acoustics';
 import { neuralPower } from './neuralWash';
 
@@ -72,7 +73,7 @@ function inverse(real: Float32Array, imag: Float32Array): void {
  * windows sum to unity when squared and overlapped by half a frame. */
 export function matchResponse(
   out: Float32Array,
-  reference: NonNullable<AcousticModel['reference']>,
+  reference: { eq: ResponseEQ; mix: number },
   rate: number,
   velocity: number,
   edge: number,

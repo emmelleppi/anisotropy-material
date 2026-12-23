@@ -9,6 +9,7 @@ import {
   LATHE_STYLE_IDS,
   SURFACE_DEFAULTS,
   WEIGHT_CLASS_IDS,
+  WEIGHT_CLASSES,
 } from './catalog';
 
 export type CymbalType = (typeof CYMBAL_TYPE_IDS)[number];
@@ -29,6 +30,8 @@ export interface CymbalSpec {
   /** Diameter in whole inches, within the range of the type */
   diameter: number;
   weight: WeightClass;
+  /** Specimen mass override, in whole grams. Zero uses the weight class. */
+  grams: number;
   bellShape: BellShape;
   /** Bell diameter, small to large */
   bellSize: number;
@@ -61,10 +64,15 @@ export interface CymbalSpec {
 }
 
 export function createSpec(type: CymbalType = 'crash'): CymbalSpec {
-  return { type, ...CYMBAL_TYPES[type].defaults, ...SURFACE_DEFAULTS };
+  return { type, grams: 0, ...CYMBAL_TYPES[type].defaults, ...SURFACE_DEFAULTS };
 }
 
 export const MAX_SEED = 9999;
+
+export function massLimits(diameter: number) {
+  const area = (diameter / 20) ** 2;
+  return { min: Math.ceil(900 * area), max: Math.floor(3800 * area) };
+}
 
 const clamp01 = (value: unknown, fallback: number): number =>
   typeof value === 'number' && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : fallback;
@@ -82,10 +90,18 @@ export function normalizeSpec(input: Partial<Record<keyof CymbalSpec, unknown>>)
     typeof input.diameter === 'number' && Number.isFinite(input.diameter)
       ? Math.min(info.maxDiameter, Math.max(info.minDiameter, Math.round(input.diameter)))
       : d.diameter;
+  const { min, max } = massLimits(diameter);
+  const requested = typeof input.grams === 'number' ? Math.round(input.grams) : 0;
+  const grams = requested >= min && requested <= max ? requested : 0;
+  const distance = (key: WeightClass) =>
+    Math.abs(WEIGHT_CLASSES[key].grams20 * (diameter / 20) ** 2 - grams);
   return {
     type,
     diameter,
-    weight: oneOf(WEIGHT_CLASS_IDS, input.weight, d.weight),
+    grams,
+    weight: grams
+      ? WEIGHT_CLASS_IDS.reduce((best, key) => (distance(key) < distance(best) ? key : best))
+      : oneOf(WEIGHT_CLASS_IDS, input.weight, d.weight),
     bellShape: oneOf(BELL_SHAPE_IDS, input.bellShape, d.bellShape),
     bellSize: clamp01(input.bellSize, d.bellSize),
     bellHeight: clamp01(input.bellHeight, d.bellHeight),
@@ -120,6 +136,7 @@ export function specsEqual(a: CymbalSpec, b: CymbalSpec): boolean {
 export const SHAPE_FIELDS = [
   'type',
   'diameter',
+  'grams',
   'weight',
   'bellShape',
   'bellSize',
