@@ -77,6 +77,7 @@ export class CymbalScene implements SceneController {
   private unsubscribe: (() => void) | null = null;
 
   private voice: CymbalVoice | null = null;
+  strikeVelocity: number = SCENE_CONFIG.strike.velocity;
   private readonly pickTargets: THREE.Object3D[] = [];
   private unsubscribeClick: (() => void) | null = null;
   /** Sway after a strike: tilt axis in the horizontal plane, peak angle and time since the hit */
@@ -98,6 +99,21 @@ export class CymbalScene implements SceneController {
   }
 
   preInit(): void {
+    // Keep the modal instrument playable if the recording download fails.
+    this.engine.assets.queue({
+      id: 'residuals',
+      load: async (signal) => {
+        try {
+          const response = await fetch(`${this.engine.settings.assetsBaseUrl}audio/residuals.bin`, {
+            signal,
+          });
+          return response.ok ? await response.arrayBuffer() : undefined;
+        } catch {
+          signal?.throwIfAborted();
+          return undefined;
+        }
+      },
+    });
     this.engine.assets.queueImageBitmap(
       'blue-noise',
       `${this.engine.settings.assetsBaseUrl}textures/blue-noise.png`,
@@ -197,8 +213,11 @@ export class CymbalScene implements SceneController {
     this.root.add(this.mesh);
     this.pickTargets.push(this.mesh);
 
-    this.voice = new CymbalVoice(this.engine.audio);
-    this.voice.setModel(deriveAcoustics(this.store.spec, this.shape));
+    this.voice = new CymbalVoice(
+      this.engine.audio,
+      this.engine.assets.get<ArrayBuffer | undefined>('residuals')
+    );
+    this.voice.setModel(deriveAcoustics(this.store.spec, this.shape, this.blows));
     this.engine.audio.enableProceduralReverb({ decaySec: 1.1, wetGain: 0.5 });
     this.unsubscribeClick = this.engine.input.onClick.add(() => this.handleClick());
     this.unsubscribe = this.store.onChange.add((spec, previous) => this.handleChange(spec, previous));
@@ -232,7 +251,7 @@ export class CymbalScene implements SceneController {
   /** Runs on configuration changes only, never per frame. Does the least work the change needs. */
   private handleChange(spec: CymbalSpec, previous: CymbalSpec): void {
     const shapeChanged = fieldsDiffer(spec, previous, SHAPE_FIELDS);
-    if (shapeChanged) {
+    if (shapeChanged || spec.alloy !== previous.alloy) {
       const previousRadius = this.shape.radius;
       this.shape = deriveShape(spec);
       if (this.currentView !== 'stand' && this.shape.radius !== previousRadius) {
@@ -259,7 +278,7 @@ export class CymbalScene implements SceneController {
       this.blows.maxDepth = hammerDepthOf(spec);
     }
     this.applySurface();
-    this.voice?.setModel(deriveAcoustics(spec, this.shape));
+    this.voice?.setModel(deriveAcoustics(spec, this.shape, this.blows));
     this.backend.resetTemporalHistory();
   }
 
@@ -276,13 +295,13 @@ export class CymbalScene implements SceneController {
     const { strike } = SCENE_CONFIG;
     const zone: StrikeZone =
       r < this.shape.bellRadius ? 'bell' : r > this.shape.radius * strike.edgeStart ? 'edge' : 'bow';
-    this.voice?.strike(zone, strike.velocity);
+    this.voice?.strike(zone, this.strikeVelocity, r / this.shape.radius, Math.atan2(_local.z, _local.x));
 
     // The struck point dips: tilt around the horizontal axis perpendicular to it
     if (r > 1e-4) {
       _axis.set(_local.z / r, 0, -_local.x / r);
       this.swayAxis.copy(_axis);
-      this.swayAngle = strike.swayAngle * strike.velocity * (r / this.shape.radius);
+      this.swayAngle = strike.swayAngle * this.strikeVelocity * (r / this.shape.radius);
       this.swayTime = 0;
     }
   }

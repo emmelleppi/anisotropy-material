@@ -29,6 +29,7 @@ try {
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {
       window.__strikes++;
+      window.__peak = this.buffer.getChannelData(0).reduce((p, x) => Math.max(p, Math.abs(x)), 0);
       return start.apply(this, args);
     };
   });
@@ -103,6 +104,13 @@ try {
   );
   const onPanel = await click(panelLeft + 40, 40);
   assert.deepEqual(onPanel, { strikes: 0, onCanvas: false }, 'A click on the panel played the cymbal');
+  const loud = await browser.evaluate(() => window.__peak);
+  await set('Strike strength', '25');
+  assert.equal((await click(panelLeft / 2 + 120, 430)).strikes, 1);
+  assert.ok(
+    (await browser.evaluate(() => window.__peak)) < loud * 0.5,
+    'Strike strength did not change playback'
+  );
 
   await set('Type', 'China');
   await set('Weight', 'heavy');

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { after, before, describe, it } from 'node:test';
 import { createServer } from 'vite';
 
@@ -7,6 +8,7 @@ let specs;
 let profile;
 let acoustics;
 let synth;
+let bank;
 
 before(async () => {
   vite = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' });
@@ -14,6 +16,7 @@ before(async () => {
   profile = await vite.ssrLoadModule('/src/configurator/profile.ts');
   acoustics = await vite.ssrLoadModule('/src/configurator/acoustics.ts');
   synth = await vite.ssrLoadModule('/src/audio/synth.ts');
+  bank = synth.decodeResiduals(readFileSync('public/audio/residuals.bin').buffer);
 });
 
 after(() => vite?.close());
@@ -53,6 +56,35 @@ function powerAt(pcm, f) {
 }
 
 describe('deriveAcoustics', () => {
+  it('interpolates the baked modes with taper and changes their radial nodes', () => {
+    const models = [0, 0.35, 0.7, 1].map((taper) => modelOf('crash', { taper }));
+    assert.ok(Math.abs(models[2].pitch - 38.106) < 0.02);
+    assert.ok(Math.abs(models[1].pitch - (models[0].pitch + models[2].pitch) / 2) < 0.02);
+    const displacements = models.map((m) => {
+      for (let o = 0; o < m.modes.length; o += acoustics.MODE_STRIDE) {
+        if (m.modes[o + 5] === 2 && m.modes[o + 6] === 0) {
+          const angle = -m.modes[o + 7] / 2;
+          assert.ok(Math.abs(acoustics.excitation(m, o, 0.7, angle + Math.PI / 4, 0)) < 1e-6);
+          const x = m.hole + ((1 - m.hole) * 3) / 16;
+          return acoustics.excitation(m, o, x, angle, 0) / acoustics.excitation(m, o, 1, angle, 0);
+        }
+      }
+      throw new Error('Missing (2,0) mode');
+    });
+    assert.deepEqual(
+      displacements.map((v) => Math.round(v * 1000)),
+      [-19, -17, -15, -12]
+    );
+  });
+
+  it('changes bell resonance with the height and shape of the cup', () => {
+    const flat = modelOf('ride', { bellShape: 'none' });
+    assert.equal(flat.bellPitch, 0);
+    assert.ok(
+      modelOf('ride', { bellHeight: 1 }).bellPitch > modelOf('ride', { bellHeight: 0 }).bellPitch
+    );
+    assert.notEqual(modelOf('ride', { bellShape: 'cone' }).bellPitch, modelOf('ride').bellPitch);
+  });
   it('places the low modes of an 18" thin crash where they were measured', () => {
     // Rossing: f(m, 0) ≈ c·m^1.73 with c ≈ 10 Hz, i.e. (3,0) near 64 Hz on a measured 18" crash
     const model = modelOf('crash', { diameter: 18, weight: 'light', hammerPattern: 'none' });
@@ -129,6 +161,50 @@ describe('deriveAcoustics', () => {
       return closest;
     };
     assert.ok(spread(modelOf('crash', { hammerPattern: 'none' })) < 0.006);
+  });
+});
+
+describe('hybrid playback', () => {
+  it('loads seven recordings and rejects an incomplete download', () => {
+    assert.equal(bank?.length, 7 * 5 * synth.SAMPLE_RATE);
+    assert.equal(synth.decodeResiduals(new ArrayBuffer(16)), undefined);
+  });
+  const hit = (patch, spec = {}) =>
+    synth.renderStrike(
+      modelOf('crash', spec),
+      { zone: 'bow', velocity: 0.9, radius: 0.55, angle: 0.4, ...patch },
+      synth.SAMPLE_RATE,
+      bank
+    );
+  function distance(a, b) {
+    let delta = 0;
+    for (let i = 0; i < Math.min(a.length, b.length); i++) delta += (a[i] - b[i]) ** 2;
+    return Math.sqrt(delta / Math.min(a.length, b.length));
+  }
+  it('responds continuously inside a zone and across the former edge threshold', () => {
+    const bow = hit({});
+    assert.ok(distance(bow, hit({ radius: 0.61 })) > 0.001);
+    assert.ok(distance(bow, hit({ angle: 1.2 })) > 0.001);
+    assert.ok(distance(hit({ radius: 0.799999 }), hit({ radius: 0.800001, zone: 'edge' })) < 0.0001);
+    assert.ok(distance(bow, hit({ angle: 0.4 + 2 * Math.PI })) < 0.0001);
+  });
+  it('varies consecutive attacks and responds to energy from earlier strikes', () => {
+    const bow = hit({});
+    assert.ok(distance(bow, hit({ take: 1 })) > 0.001);
+    assert.ok(distance(bow, hit({ ringing: 1 })) > 0.0001);
+    assert.deepEqual(bow, hit({}));
+  });
+  it('changes the hybrid crash with alloy, weight and dynamics', () => {
+    const strike = { radius: 0.97, zone: 'edge' };
+    const crash = hit(strike);
+    for (const spec of [{ alloy: 'b8' }, { alloy: 'b10' }, { weight: 'heavy' }]) {
+      assert.ok(distance(crash, hit(strike, spec)) > 0.01);
+    }
+    const soft = hit({ ...strike, velocity: 0.25 });
+    const peak = (pcm) => pcm.reduce((p, x) => Math.max(p, Math.abs(x)), 0);
+    assert.ok(peak(soft) < 0.5 * peak(crash));
+    assert.ok(peak(crash) < 0.86);
+    assert.equal(Math.abs(crash.at(-1)), 0);
   });
 });
 

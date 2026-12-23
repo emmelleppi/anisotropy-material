@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Prova di ascolto · Crash 18″ B20</title>
+    <style>
+      * { box-sizing: border-box }
+      body { margin: 0; background: #131412; color: #f7f5ef; font: 16px/1.5 system-ui,sans-serif }
+      main { max-width: 33rem; margin: auto; padding: 10vh 24px 36px }
+      h1 { font-size: clamp(2rem,8vw,3rem); margin: 8px 0; letter-spacing: -.05em; line-height: 1.1 }
+      p { color: #c1c1b9 }
+      small { text-transform: uppercase; letter-spacing: .14em; color: #e6bd84 }
+      section, footer { display: flex; gap: 12px; margin: 28px 0 16px }
+      footer { justify-content: space-between; font-size: 14px }
+      button { cursor: pointer; color: inherit; background: #22231f; border: 1px solid #494a42; border-radius: 12px; font: inherit; min-height: 48px; width: 100% }
+      section button { font-size: 2rem; min-height: 124px }
+      section button::before { content: "▶"; display: inline-block; font-size: 1rem; vertical-align: middle; margin-right: 12px; color: #e6bd84 }
+      section button[aria-pressed=true] { border-color: #e6bd84; background: #352b20 }
+      section button[aria-pressed=true]::before { content: "■" }
+      button:hover { border-color: #e6bd84 }
+      #reveal { background: #e6bd84; color: #171716 }
+      a { color: #e6bd84 }
+    </style>
+  </head>
+  <body>
+    <main>
+      <small>Prova di ascolto</small>
+      <h1>Crash 18″ B20</h1>
+      <p>Un colpo registrato in studio e uno generato dal configuratore. Quale dei due ti sembra più naturale?</p>
+      <p>Usa le cuffie. Ascolta l’attacco, poi come si apre e si spegne il suono. Ogni estratto dura quattro secondi.</p>
+      <section aria-label="Ascolta i due colpi">
+        <button aria-pressed="false">A</button>
+        <button aria-pressed="false">B</button>
+      </section>
+      <button id="reveal">Rivela i due suoni</button>
+      <p id="result" aria-live="polite"></p>
+      <footer><a href="/?view=top">Prova il piatto</a><a href="credits.txt">Fonti audio</a></footer>
+    </main>
+    <script>
+      const buttons = [...document.querySelectorAll('section button')];
+      const reveal = document.querySelector('#reveal');
+      const result = document.querySelector('#result');
+      const player = new Audio();
+      let active;
+      let studio;
+      function stop() {
+        player.pause();
+        active?.setAttribute('aria-pressed','false');
+        active = undefined;
+      }
+      function reset() {
+        stop();
+        studio = Math.random() < 0.5 ? 0 : 1;
+        result.textContent = '';
+        reveal.textContent = 'Rivela i due suoni';
+      }
+      player.onended = stop;
+      buttons.forEach((button, index) => {
+        button.onclick = async () => {
+          const playing = active === button;
+          stop();
+          if (playing) return;
+          active = button;
+          button.setAttribute('aria-pressed','true');
+          player.src = index === studio ? 'recording.wav' : 'hybrid.wav';
+          try { await player.play(); }
+          catch (error) {
+            if (error.name === 'AbortError') return;
+            stop();
+            result.textContent = 'Riproduzione interrotta. Riprova.';
+          }
+        };
+      });
+      reveal.onclick = () => {
+        if (reveal.textContent === 'Rimescola') return reset();
+        result.textContent = `${'AB'[studio]}: registrazione in studio. ${'BA'[studio]}: simulazione ibrida, con una diversa registrazione dello stesso piatto e vibrazioni calcolate. Entrambi gli estratti hanno lo stesso livello RMS.`;
+        reveal.textContent = 'Rimescola';
+      };
+      reset();
+    </script>
+  </body>
+</html>

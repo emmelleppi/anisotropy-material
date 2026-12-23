@@ -37,6 +37,20 @@ function* allSpecs() {
 }
 
 describe('deriveShape', () => {
+  it('holds weight fixed across metals by changing the physical thickness', () => {
+    const spec = specs.createSpec();
+    const bronze = profile.deriveShape(spec);
+    for (const alloy of catalog.ALLOY_IDS) {
+      const shape = profile.deriveShape({ ...spec, alloy });
+      assert.equal(shape.mass, bronze.mass);
+      assert.ok(
+        Math.abs(
+          shape.edgeThickness * catalog.METALS[alloy].density -
+            bronze.edgeThickness * catalog.METALS.b20.density
+        ) < 1e-9
+      );
+    }
+  });
   it('gives a 20" medium ride the mass and thickness of a real one', () => {
     const shape = profile.deriveShape({ ...specs.createSpec('ride'), diameter: 20, weight: 'medium' });
     assert.equal(Math.round(shape.radius * 1000), 254);
@@ -70,7 +84,7 @@ describe('deriveShape', () => {
         const dz = shape.height(r + dr / 2) - shape.height(r - dr / 2);
         volume += 2 * Math.PI * r * shape.thickness(r) * Math.hypot(dr, dz);
       }
-      const mass = volume * catalog.BRONZE_DENSITY;
+      const mass = volume * catalog.METALS[spec.alloy].density;
       assert.ok(
         Math.abs(mass - shape.mass) / shape.mass < 0.01,
         `${spec.type} ${spec.diameter}": ${mass}`

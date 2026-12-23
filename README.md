@@ -8,6 +8,20 @@ Stato attuale: un piatto parametrico a dimensioni reali (tipo, diametro, peso, c
 
 Viste di dettaglio: [bordo e impronte](https://cymbals.emmelleppi.me/?view=edge), [campana](https://cymbals.emmelleppi.me/?view=bell), [asta completa](https://cymbals.emmelleppi.me/?view=stand). [Confronto visivo](docs/screenshots/look-handling.jpg).
 
+## Suono
+
+Tocca il piatto in [vista dall'alto](https://cymbals.emmelleppi.me/?view=top) e varia **Strike strength** nel pannello. Raggio, angolo, forza e colpi precedenti modificano la risposta. Il modello ibrido combina vibrazioni calcolate e registrazioni elaborate. [Confronto alla cieca sul Crash 18″ B20](https://cymbals.emmelleppi.me/audio/) · [Fonti e licenze](public/audio/credits.txt) · [Metodo e limiti](docs/PROJECT_SPEC.md#fase-5--suono).
+
+I dati sono già inclusi. Solo per rigenerarli offline (Python con NumPy e SciPy), usa gli ZIP originali di [Crash Cymbal Sounds v1](https://doi.org/10.17632/9tytvdxd24.1) e [Big Rusty](https://audizer.com/sample-packs/big-rusty-wav.zip) conservati fuori dal repository:
+
+```bash
+pnpm bake:modes
+pnpm bake:audio /path/crash-dataset.zip /path/big-rusty-wav.zip
+pnpm check:audio /path/crash-dataset.zip --export
+```
+
+`--export` aggiorna gli estratti WAV della prova A/B; omettilo per misurare soltanto la distanza spettrale. Dopo modifiche alla sintesi esegui anche `pnpm check:strike` e `pnpm check:ui`.
+
 ## Quick Start
 
 ```bash

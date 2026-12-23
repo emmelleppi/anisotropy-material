@@ -24,6 +24,8 @@ export interface ConfiguratorPanelOptions {
   onLayout(shiftX: number, shiftY: number): void;
   /** Toggles the sound and returns whether it is now muted */
   onToggleMute(): boolean;
+  strikeVelocity: number;
+  onVelocity(value: number): void;
 }
 
 type Labels<K extends string> = Record<K, string | { label: string }>;
@@ -297,6 +299,18 @@ export class ConfiguratorPanel {
 
   private footer(options: ConfiguratorPanelOptions): HTMLElement {
     const footer = el('footer', 'panel__footer');
+    const velocity = el('input');
+    velocity.type = 'range';
+    velocity.min = '10';
+    velocity.max = '100';
+    const value = el('output', 'panel__value');
+    velocity.value = String(Math.round(options.strikeVelocity * 100));
+    value.textContent = `${velocity.value}%`;
+    velocity.addEventListener('input', () => {
+      value.textContent = `${velocity.value}%`;
+      options.onVelocity(velocity.valueAsNumber / 100);
+    });
+    footer.append(this.field('Strike strength', velocity, value));
 
     const views = el('div', 'panel__row');
     views.setAttribute('role', 'group');
@@ -325,10 +339,19 @@ export class ConfiguratorPanel {
     copy.addEventListener('blur', () => {
       copy.textContent = 'Copy link';
     });
-    const reset = this.button('Reset', () => this.store.update(createSpec(this.store.spec.type)));
+    const reset = this.button('Reset', () => {
+      velocity.value = String(Math.round(options.strikeVelocity * 100));
+      velocity.dispatchEvent(new Event('input'));
+      this.store.update(createSpec(this.store.spec.type));
+    });
     actions.append(sound, copy, reset);
 
-    footer.append(el('h2', 'panel__caption', 'View'), views, actions);
+    const credits = el('a', 'panel__caption', 'Audio credits');
+    credits.style.color = 'inherit';
+    credits.href = '/audio/credits.txt';
+    credits.target = '_blank';
+    credits.rel = 'noopener';
+    footer.append(el('h2', 'panel__caption', 'View'), views, actions, credits);
     return footer;
   }
 }

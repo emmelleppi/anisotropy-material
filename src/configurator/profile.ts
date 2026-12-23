@@ -1,12 +1,5 @@
 import type { BellShape, CymbalSpec } from './CymbalSpec';
-import {
-  BRONZE_DENSITY,
-  CYMBAL_TYPES,
-  HOLE_RADIUS,
-  INCH,
-  SHAPE_RANGES,
-  WEIGHT_CLASSES,
-} from './catalog';
+import { CYMBAL_TYPES, HOLE_RADIUS, INCH, METALS, SHAPE_RANGES, WEIGHT_CLASSES } from './catalog';
 
 const lerp = (range: readonly [number, number], t: number): number =>
   range[0] + (range[1] - range[0]) * t;
@@ -81,7 +74,7 @@ export function deriveShape(spec: CymbalSpec): CymbalShape {
     relVolume += 2 * Math.PI * rMid * relThickness(rMid) * Math.hypot(dr, nextH - prevH);
     prevH = nextH;
   }
-  const centerThickness = mass / (BRONZE_DENSITY * relVolume);
+  const centerThickness = mass / (METALS[spec.alloy].density * relVolume);
 
   return {
     radius,

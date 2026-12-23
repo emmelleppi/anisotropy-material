@@ -1,28 +1,37 @@
 import type { Alloy, CymbalSpec, CymbalType, Finish, HammerPattern, LatheStyle } from './CymbalSpec';
-import { WEIGHT_CLASS_IDS } from './catalog';
+import { METALS, WEIGHT_CLASS_IDS } from './catalog';
+import { BLOW_STRIDE, generateHammerBlows, type HammerBlows } from './hammering';
 import type { CymbalShape } from './profile';
+import shellModes from './shellModes.json';
 
 /** Where the stick lands. */
 export const STRIKE_ZONES = ['bell', 'bow', 'edge'] as const;
 export type StrikeZone = (typeof STRIKE_ZONES)[number];
 
-/** Floats per mode: frequency (Hz), T60 (s), then the excitation gain of each strike zone. */
-export const MODE_STRIDE = 2 + STRIKE_ZONES.length;
+/** Frequency, T60, reference gains, azimuthal order (-1 for bell), radial order, phase, radiation. */
+export const MODE_STRIDE = 9;
 
 /**
- * Everything the synthesiser needs to render a strike, derived from how the cymbal is built.
- * A plausible preview that follows the spec, not a physical simulation.
+ * Serializable reduced model. Low bending branches use an annular shallow-shell FEM;
+ * the high-frequency population, mounting losses and asymmetry are estimates.
  */
 export interface AcousticModel {
   modeCount: number;
   modes: Float32Array;
+  type: CymbalType;
+  alloy: Alloy;
+  hole: number;
+  taper: number;
+  bell: number;
+  rate: number;
+  bellPitch: number;
   /** Tendency to break into a noisy wash when hit hard: thin edges and trashy types cascade more */
   washiness: number;
   /** -1 dark .. +1 bright */
   brightness: number;
   /** T60 of the low modes in seconds */
   sustain: number;
-  /** Frequency of the lowest plate mode, the perceived "pitch" of the cymbal */
+  /** Unsplit (2,0) mode, Hz */
   pitch: number;
   /** Length worth rendering, in seconds */
   duration: number;
@@ -140,19 +149,82 @@ function plateFrequency(c: number, q: number): number {
  * Relative motion of a mode at radius fraction `x`. Modes with many nodal diameters live at the
  * edge; nodal circles bring motion inwards.
  */
-function modeShape(m: number, n: number, x: number): number {
+function modeShape(m: number, n: number, x: number, hole: number, taper: number): number {
+  if (m <= 18 && n < 4) {
+    const row = shellModes[m * 4 + n]!;
+    const p = 16 * clamp((x - hole) / (1 - hole), 0, 1);
+    const i = Math.min(15, Math.floor(p));
+    const index = 5 + i + (taper > 0.7 ? 17 : 0);
+    const t = taper > 0.7 ? (taper - 0.7) / 0.3 : taper / 0.7;
+    const a = row[index]! + (row[index + 1]! - row[index]!) * (p - i);
+    const b = row[index + 17]! + (row[index + 18]! - row[index + 17]!) * (p - i);
+    return (a + (b - a) * t) / 1000;
+  }
   const rim = x ** (0.3 * Math.min(m, 12));
   if (n === 0) return rim + 0.05;
   return Math.abs(Math.sin((n + 0.25) * Math.PI * x)) * x ** (0.15 * Math.min(m, 12)) + 0.05;
 }
 
-export function deriveAcoustics(spec: CymbalSpec, shape: CymbalShape): AcousticModel {
+/** Sample a standing wave at the actual contact point. Split pairs have orthogonal axes. */
+export function excitation(
+  model: AcousticModel,
+  o: number,
+  x: number,
+  angle: number,
+  bellMix: number
+): number {
+  const a = model.modes;
+  const m = a[o + 5]!;
+  if (m < 0) {
+    const contact = Math.min(1, x / model.bell);
+    return a[o + 2]! * (0.02 + 0.98 * bellMix * Math.cos(a[o + 6]! * contact * Math.PI));
+  }
+  return (
+    modeShape(m, a[o + 6]!, x, model.hole, model.taper) *
+    Math.cos(m * angle + a[o + 7]!) *
+    a[o + 8]! *
+    (1 - 0.65 * bellMix)
+  );
+}
+
+function bendingSpeed(metal: (typeof METALS)[Alloy]): number {
+  return Math.sqrt(metal.young / (metal.density * (1 - metal.poisson ** 2)));
+}
+
+/** Principal axis of the second angular moment of the actual hammer marks. */
+function hammerAxis(blows: HammerBlows): number {
+  let xx = 0;
+  let xy = 0;
+  for (let i = 0; i < blows.data.length; i += BLOW_STRIDE) {
+    const x = blows.data[i]!;
+    const z = blows.data[i + 1]!;
+    const w = blows.data[i + 2]! ** 2 * blows.data[i + 3]!;
+    xx += w * (x * x - z * z);
+    xy += w * 2 * x * z;
+  }
+  return 0.5 * Math.atan2(xy, xx);
+}
+
+export function deriveAcoustics(
+  spec: CymbalSpec,
+  shape: CymbalShape,
+  blows = generateHammerBlows(spec, shape)
+): AcousticModel {
   const random = createRandom(spec.hammerSeed + spec.diameter * 131);
+  const metal = METALS[spec.alloy];
+  const speed = bendingSpeed(metal) / bendingSpeed(METALS.b20);
+  const hole = shape.holeRadius / shape.radius;
+  const axis = hammerAxis(blows);
   const meanThickness = (shape.centerThickness + shape.edgeThickness) / 2;
   const weightIndex = WEIGHT_CLASS_IDS.indexOf(spec.weight);
 
   // --- Character
-  const hammered = spec.hammerPattern === 'none' ? 0 : 0.4 + 0.6 * spec.hammerDepth;
+  const hammered =
+    spec.hammerPattern === 'none'
+      ? 0
+      : (0.4 + 0.6 * spec.hammerDepth) *
+        (0.75 + 0.5 * spec.hammerDensity) *
+        (0.9 + 0.25 * spec.hammerSize);
   const irregularity = clamp(
     PATTERN_IRREGULARITY[spec.hammerPattern] * hammered + (spec.type === 'china' ? 0.5 : 0),
     0,
@@ -171,6 +243,7 @@ export function deriveAcoustics(spec: CymbalSpec, shape: CymbalShape): AcousticM
   const coverageSustain = spec.latheCoverage === 'full' ? 1 : spec.latheCoverage === 'edge' ? 0.75 : 0.8;
   const sustain = clamp(
     5.5 *
+      metal.decay *
       (shape.radius / 0.2286) *
       (meanThickness / 0.00095) ** 0.7 *
       TYPE_SUSTAIN[spec.type] *
@@ -185,7 +258,24 @@ export function deriveAcoustics(spec: CymbalSpec, shape: CymbalShape): AcousticM
     clamp(0.0008 / shape.edgeThickness, 0.5, 1.6) * TYPE_WASH[spec.type] * (1 + 0.3 * irregularity);
 
   // Taller bows are stiffer shells: higher pitch
-  const c = ((PLATE_CONSTANT * meanThickness) / shape.radius ** 2) * (0.8 + 0.4 * spec.profile);
+  const profileScale = 0.8 + 0.4 * spec.profile;
+  const c = ((PLATE_CONSTANT * meanThickness) / shape.radius ** 2) * profileScale * speed;
+  // Compare local thickness to the reference shell at the same taper. Shape changes
+  // outside the baked grid are approximated by thin-plate similarity scaling.
+  const shellScale =
+    speed *
+    (0.2286 / shape.radius) ** 2 *
+    profileScale *
+    ((shape.centerThickness * (1 - 0.31568 * spec.taper)) / 0.00110387);
+  function shellFrequency(row: number[]): number {
+    const t = spec.taper;
+    return (
+      shellScale *
+      (t <= 0.7
+        ? row[2]! + ((row[3]! - row[2]!) * t) / 0.7
+        : row[3]! + ((row[4]! - row[3]!) * (t - 0.7)) / 0.3)
+    );
+  }
   const t60 = (f: number): number => clamp(sustain * (f / 200) ** -0.42, 0.15, sustain * 1.3);
   const spectralFall = 0.6 - 0.3 * brightness;
   const tilt = (f: number): number =>
@@ -200,7 +290,15 @@ export function deriveAcoustics(spec: CymbalSpec, shape: CymbalShape): AcousticM
   const zonePlate: Record<StrikeZone, number> = { bell: 0.35, bow: 0.8, edge: 1 };
 
   // --- Plate modes, bucketed into bands
-  type Mode = { f: number; t60: number; gains: number[] };
+  type Mode = {
+    f: number;
+    t60: number;
+    gains: number[];
+    m: number;
+    n: number;
+    phase: number;
+    radiation: number;
+  };
   const bands: Mode[][] = Array.from({ length: BANDS }, () => []);
   const bandOf = (f: number): number =>
     clamp(
@@ -211,19 +309,35 @@ export function deriveAcoustics(spec: CymbalSpec, shape: CymbalShape): AcousticM
   const jitter = 0.004 + 0.03 * irregularity;
 
   for (let n = 0; ; n++) {
-    const firstM = n === 0 ? 2 : 0;
-    if (plateFrequency(c, firstM + CIRCLE_WEIGHT * n) > MAX_FREQUENCY) break;
-    for (let m = firstM; ; m++) {
-      const base = plateFrequency(c, m + CIRCLE_WEIGHT * n);
-      if (base > MAX_FREQUENCY) break;
+    if (n >= 4 && plateFrequency(c, CIRCLE_WEIGHT * n) > MAX_FREQUENCY) break;
+    for (let m = 0; ; m++) {
+      const shell = n < 4 && m <= 18;
+      const base = shell
+        ? shellFrequency(shellModes[m * 4 + n]!)
+        : plateFrequency(c, m + CIRCLE_WEIGHT * n);
+      if (base > MAX_FREQUENCY) {
+        if (shell) continue;
+        break;
+      }
       // Hammering detunes every mode a little: the more irregular, the less bell-like the cymbal
       const f = base * (1 + (random() - 0.5) * 2 * jitter);
-      const gains = STRIKE_ZONES.map((zone) => modeShape(m, n, zoneX[zone]) * zonePlate[zone] * tilt(f));
-      bands[bandOf(f)]!.push({ f, t60: t60(f), gains });
+      const gains = STRIKE_ZONES.map(
+        (zone) => Math.abs(modeShape(m, n, zoneX[zone], hole, spec.taper)) * zonePlate[zone] * tilt(f)
+      );
+      const phase = m === 0 ? 0 : random() * Math.PI - m * axis;
+      bands[bandOf(f)]!.push({ f, t60: t60(f), gains, m, n, phase, radiation: tilt(f) });
       // Modes with nodal diameters come in pairs that asymmetry splits apart: the slow beating
       if (m > 0 && f < 2500) {
         const twin = f * (1 + 0.003 + 0.02 * irregularity * random());
-        bands[bandOf(twin)]!.push({ f: twin, t60: t60(twin), gains: gains.map((g) => g * 0.8) });
+        bands[bandOf(twin)]!.push({
+          f: twin,
+          t60: t60(twin),
+          gains: gains.map((g) => g * 0.8),
+          m,
+          n,
+          phase: phase + Math.PI / 2,
+          radiation: tilt(twin) * 0.8,
+        });
       }
     }
   }
@@ -242,13 +356,19 @@ export function deriveAcoustics(spec: CymbalSpec, shape: CymbalShape): AcousticM
     const boost = Math.sqrt(band.length / MODES_PER_BAND);
     for (let i = 0; i < MODES_PER_BAND; i++) {
       const mode = band[i]!;
-      kept.push({ ...mode, gains: mode.gains.map((g) => g * boost) });
+      kept.push({ ...mode, gains: mode.gains.map((g) => g * boost), radiation: mode.radiation * boost });
     }
   }
 
   // --- Bell: a small stiff shell with its own clear partials
+  let bellPitch = 0;
   if (shape.bellRadius > 0) {
-    const bellPitch = (BELL_CONSTANT * shape.centerThickness) / shape.bellRadius ** 2;
+    const curve = spec.bellShape === 'cone' ? 1.09 : spec.bellShape === 'flat' ? 0.91 : 1;
+    bellPitch =
+      ((BELL_CONSTANT * shape.centerThickness) / shape.bellRadius ** 2) *
+      speed *
+      curve *
+      (1 + 0.32 * (spec.bellHeight - 0.55));
     const bellZone: Record<StrikeZone, number> = { bell: 3, bow: 0.36, edge: 0.06 };
     BELL_PARTIALS.forEach((ratio, i) => {
       const f = bellPitch * ratio;
@@ -256,8 +376,20 @@ export function deriveAcoustics(spec: CymbalSpec, shape: CymbalShape): AcousticM
       const level = 1 / (i + 1) ** 0.7;
       kept.push({
         f,
-        t60: clamp(sustain * 0.8 * ratio ** -0.4, 0.3, sustain),
+        t60: clamp(
+          sustain *
+            0.8 *
+            ratio ** -0.4 *
+            (spec.latheRawBell ? 0.8 : 1) *
+            (1 - (spec.hammerBell ? 0.2 * hammered : 0)),
+          0.3,
+          sustain
+        ),
         gains: STRIKE_ZONES.map((zone) => bellZone[zone] * level),
+        m: -1,
+        n: i,
+        phase: 0,
+        radiation: level,
       });
     });
   }
@@ -269,15 +401,26 @@ export function deriveAcoustics(spec: CymbalSpec, shape: CymbalShape): AcousticM
     modes[o] = mode.f;
     modes[o + 1] = mode.t60;
     for (let z = 0; z < STRIKE_ZONES.length; z++) modes[o + 2 + z] = mode.gains[z]!;
+    modes[o + 5] = mode.m;
+    modes[o + 6] = mode.n;
+    modes[o + 7] = mode.phase;
+    modes[o + 8] = mode.radiation;
   });
 
   return {
     modeCount: kept.length,
     modes,
+    type: spec.type,
+    alloy: spec.alloy,
+    hole,
+    taper: spec.taper,
+    bell: shape.bellRadius / shape.radius,
+    bellPitch,
+    rate: clamp((c / 13.5) ** 0.23, 0.78, 1.42),
     washiness,
     brightness,
     sustain,
-    pitch: plateFrequency(c, 2),
+    pitch: shellFrequency(shellModes[8]!),
     duration: clamp(sustain * 0.85, 1.2, 7),
     seed: spec.hammerSeed,
   };

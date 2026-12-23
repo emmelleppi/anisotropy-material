@@ -15,8 +15,18 @@ export const INCH = 0.0254;
 /** Standard mounting hole, 1/2" in diameter. */
 export const HOLE_RADIUS = 0.00635;
 
-/** Approximate density of tin bronze in kg/m³. No per-alloy figure was sourced. */
-export const BRONZE_DENSITY = 8700;
+/** Nominal bulk estimates (kg/m³, GPa, Poisson ratio) and relative decay time.
+ * The temper and internal losses of each instrument are unknown. */
+export const METALS: Record<Alloy, { density: number; young: number; poisson: number; decay: number }> =
+  {
+    b20: { density: 8700, young: 110, poisson: 0.34, decay: 1 },
+    b15: { density: 8750, young: 111, poisson: 0.34, decay: 0.98 },
+    b12: { density: 8780, young: 112, poisson: 0.34, decay: 0.96 },
+    b10: { density: 8800, young: 113, poisson: 0.34, decay: 0.95 },
+    b8: { density: 8820, young: 115, poisson: 0.34, decay: 0.9 },
+    brass: { density: 8530, young: 103, poisson: 0.35, decay: 0.72 },
+    nickelSilver: { density: 8700, young: 125, poisson: 0.33, decay: 0.87 },
+  };
 
 export const CYMBAL_TYPE_IDS = ['splash', 'hihat', 'crash', 'ride', 'china'] as const;
 export const WEIGHT_CLASS_IDS = [

@@ -116,7 +116,7 @@ export function specsEqual(a: CymbalSpec, b: CymbalSpec): boolean {
   return true;
 }
 
-/** Fields that set the shape of the solid. A change to any other field keeps the geometry. */
+/** Shape controls reset on type change. Alloy is retained, but also affects thickness. */
 export const SHAPE_FIELDS = [
   'type',
   'diameter',

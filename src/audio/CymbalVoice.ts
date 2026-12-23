@@ -1,109 +1,88 @@
 import type { AudioManager, PlayingSound } from '@audio/AudioManager';
-import { type AcousticModel, STRIKE_ZONES, type StrikeZone } from '@configurator/acoustics';
-import { renderStrike, type Strike } from './synth';
+import type { AcousticModel, StrikeZone } from '@configurator/acoustics';
+import { decodeResiduals, renderStrike, SAMPLE_RATE, type Strike } from './synth';
 import type { RenderRequest, RenderResponse } from './synth.worker';
 
-/** Rendered once per configuration, independent of the device's output rate. */
-const SAMPLE_RATE = 44100;
-/** Strikes are rendered at two strengths; the hit picks the nearer and trims the volume. */
-const LAYERS = [
-  { name: 'soft', velocity: 0.4 },
-  { name: 'hard', velocity: 0.9 },
-] as const;
 /** A strike asked for before its sound is ready still plays if rendering took less than this. */
 const MAX_LATE_MS = 700;
 const MAX_VOICES = 4;
 const GROUP = 'cymbal';
 
-type Pending = { key: string; version: number; resolve: (pcm: Float32Array) => void };
+type Pending = { strike: Strike; asked: number };
 type PlaybackSession = { type: string };
 
 /**
- * The sound of the configured cymbal. Each strike is synthesised offline (in a Worker when
- * available) whenever the configuration changes, then played back as an ordinary buffer:
- * the synthesis never has to keep up with real time.
+ * The worker renders a unique buffer for each contact. Keep at most one active
+ * render plus one queued hit, so fast input cannot build up a backlog.
  */
 export class CymbalVoice {
   private readonly audio: AudioManager;
   private worker: Worker | null = null;
   private model: AcousticModel | null = null;
-  /** Bumped on every new model: renders of an older cymbal are dropped on arrival */
-  private version = 0;
-  private nextRequest = 1;
-  private readonly pending = new Map<number, Pending>();
-  private readonly inFlight = new Map<string, Promise<Float32Array>>();
-  private readonly pcm = new Map<string, Float32Array>();
-  private readonly registered = new Set<string>();
+  private readonly bank?: Float32Array;
+  private pending: Pending | null = null;
+  private queued: Pending | null = null;
+  private busy = false;
+  private lastHit = -Infinity;
+  private ringing = 0;
+  private take = 0;
   private readonly voices: PlayingSound[] = [];
-  private warmupTimer: number | null = null;
-  private waitingHit: { key: string; volume: number; asked: number } | null = null;
-  private muteVersion = 0;
+  private waitingHit: { samples: Float32Array; asked: number } | null = null;
   private session: PlaybackSession | null = null;
   private previousSessionType = 'auto';
 
-  constructor(audio: AudioManager) {
+  constructor(audio: AudioManager, bytes?: ArrayBuffer) {
     this.audio = audio;
+    this.bank = decodeResiduals(bytes);
     audio.onMuteChange.add(this.handleMute);
     try {
       this.worker = new Worker(new URL('./synth.worker.ts', import.meta.url), { type: 'module' });
+      if (this.bank) this.worker.postMessage(this.bank);
       this.worker.onmessage = (event: MessageEvent<RenderResponse>) => {
-        const request = this.pending.get(event.data.id);
-        this.pending.delete(event.data.id);
-        request?.resolve(event.data.pcm);
+        this.finish(event.data.pcm);
       };
       this.worker.onerror = () => {
         // Fall back to rendering on the main thread
         this.worker?.terminate();
         this.worker = null;
-        for (const request of this.pending.values()) request.resolve(new Float32Array(0));
-        this.pending.clear();
+        const hit = this.queued ?? this.pending;
+        this.busy = false;
+        this.pending = this.queued = null;
+        if (hit) this.render(hit);
       };
     } catch {
+      this.worker?.terminate();
       this.worker = null;
     }
   }
 
-  /** Swaps in the sound of a new configuration and renders its hard strikes ahead of the first hit. */
-  setModel(model: AcousticModel): void {
-    this.model = model;
-    this.version++;
-    this.waitingHit = null;
-    this.pcm.clear();
-    this.inFlight.clear();
-    this.registered.clear();
-    this.audio.deleteBuffers('cymbal:');
-    if (this.warmupTimer !== null) window.clearTimeout(this.warmupTimer);
-    // Sliders fire many changes in a row: wait for them to settle
-    this.warmupTimer = window.setTimeout(() => {
-      this.warmupTimer = null;
-      for (const zone of STRIKE_ZONES) void this.request(zone, LAYERS[1]);
-    }, 250);
+  private cancelHits(): void {
+    this.queued = this.pending = this.waitingHit = null;
+    this.lastHit = -Infinity;
+    this.ringing = this.take = 0;
   }
 
-  /** Plays a strike, rendering it first if this is the first time it is heard. */
-  strike(zone: StrikeZone, velocity: number): void {
+  setModel(model: AcousticModel): void {
+    this.cancelHits();
+    this.model = model;
+  }
+
+  strike(zone: StrikeZone, velocity: number, radius: number, angle: number): void {
     if (this.audio.isMuted || !this.model) return;
     // Called synchronously by pointerup. Waiting for the worker first would lose
     // user activation on WebKit, including after a phone call or screen lock.
     this.activate();
-    const layer = velocity < 0.6 ? LAYERS[0] : LAYERS[1];
-    const key = this.keyOf(zone, layer.name);
-    const volume = Math.min(1.4, Math.max(0.3, velocity / layer.velocity));
     const asked = performance.now();
-    if (this.pcm.has(key)) {
-      this.play(key, volume, asked);
-      return;
-    }
-    const version = this.version;
-    const muteVersion = this.muteVersion;
-    void this.request(zone, layer).then(() => {
-      if (version === this.version && muteVersion === this.muteVersion) this.play(key, volume, asked);
-    });
+    const ringing = this.ringing * Math.exp((-0.01382 * (asked - this.lastHit)) / this.model.sustain);
+    this.ringing = Math.min(2, ringing + velocity ** 2);
+    this.lastHit = asked;
+    const hit = { asked, strike: { zone, velocity, radius, angle, ringing, take: this.take++ } };
+    if (this.busy) this.queued = hit;
+    else this.render(hit);
   }
 
   private readonly handleMute = (muted: boolean): void => {
-    this.muteVersion++;
-    this.waitingHit = null;
+    this.cancelHits();
     if (muted) this.releaseSession();
     else this.activate();
   };
@@ -143,7 +122,7 @@ export class CymbalVoice {
         window.removeEventListener('touchend', this.retryActivation);
         const hit = this.waitingHit;
         this.waitingHit = null;
-        if (hit) this.play(hit.key, hit.volume, hit.asked);
+        if (hit) this.play(hit.samples, hit.asked);
       })
       .catch(() => {
         // Another trusted gesture can retry a blocked or interrupted context.
@@ -161,79 +140,49 @@ export class CymbalVoice {
   }
 
   dispose(): void {
-    this.version++;
-    this.waitingHit = null;
+    this.cancelHits();
     this.audio.onMuteChange.remove(this.handleMute);
     this.releaseSession();
-    if (this.warmupTimer !== null) window.clearTimeout(this.warmupTimer);
-    this.warmupTimer = null;
     this.worker?.terminate();
     this.worker = null;
     for (const voice of this.voices) voice.stop(0.05);
     this.voices.length = 0;
-    this.pending.clear();
-    this.inFlight.clear();
-    this.pcm.clear();
-    this.registered.clear();
     this.model = null;
   }
 
-  private keyOf(zone: StrikeZone, layer: string): string {
-    return `cymbal:${this.version}:${zone}:${layer}`;
+  private finish(samples: Float32Array): void {
+    this.busy = false;
+    if (this.pending) this.play(samples, this.pending.asked);
+    const next = this.queued;
+    this.pending = this.queued = null;
+    if (next) this.render(next);
   }
 
-  private request(zone: StrikeZone, layer: (typeof LAYERS)[number]): Promise<Float32Array> {
-    const key = this.keyOf(zone, layer.name);
-    const cached = this.pcm.get(key);
-    if (cached) return Promise.resolve(cached);
-    const running = this.inFlight.get(key);
-    if (running) return running;
-    const model = this.model;
-    if (!model) return Promise.resolve(new Float32Array(0));
-
-    const version = this.version;
-    const strike: Strike = { zone, velocity: layer.velocity };
-    const promise = this.render(key, model, strike).then((pcm) => {
-      if (version === this.version) {
-        // An empty result means the worker died mid-render: redo it here
-        const samples = pcm.length > 0 ? pcm : renderStrike(model, strike, SAMPLE_RATE);
-        this.pcm.set(key, samples);
-        this.inFlight.delete(key);
-        return samples;
-      }
-      return pcm;
-    });
-    this.inFlight.set(key, promise);
-    return promise;
-  }
-
-  private render(key: string, model: AcousticModel, strike: Strike): Promise<Float32Array> {
-    const worker = this.worker;
-    if (!worker) return Promise.resolve(renderStrike(model, strike, SAMPLE_RATE));
-    return new Promise((resolve) => {
-      const id = this.nextRequest++;
-      this.pending.set(id, { key, version: this.version, resolve });
-      const message: RenderRequest = { id, model, strike, sampleRate: SAMPLE_RATE };
-      worker.postMessage(message);
-    });
-  }
-
-  private play(key: string, volume: number, asked: number): void {
-    if (this.audio.isMuted || document.hidden || performance.now() - asked >= MAX_LATE_MS) return;
-    const context = this.audio.context;
-    const samples = this.pcm.get(key);
-    if (!context || !samples || samples.length === 0) return;
-    if (context.state !== 'running') {
-      this.waitingHit = { key, volume, asked };
+  private render(hit: Pending): void {
+    if (!this.model) return;
+    if (!this.worker) {
+      this.play(renderStrike(this.model, hit.strike, SAMPLE_RATE, this.bank), hit.asked);
       return;
     }
-    if (!this.registered.has(key)) {
-      const buffer = context.createBuffer(1, samples.length, SAMPLE_RATE);
-      buffer.getChannelData(0).set(samples);
-      this.audio.setBuffer(key, buffer);
-      this.registered.add(key);
+    this.busy = true;
+    this.pending = hit;
+    const message: RenderRequest = { model: this.model, strike: hit.strike };
+    this.worker.postMessage(message);
+  }
+
+  private play(samples: Float32Array, asked: number): void {
+    if (this.audio.isMuted || document.hidden || performance.now() - asked >= MAX_LATE_MS) return;
+    const context = this.audio.context;
+    if (!context || samples.length === 0) return;
+    if (context.state !== 'running') {
+      this.waitingHit = { samples, asked };
+      return;
     }
-    const voice = this.audio.play(key, { group: GROUP, volume, reverbSend: 0.14 });
+    const buffer = context.createBuffer(1, samples.length, SAMPLE_RATE);
+    buffer.getChannelData(0).set(samples);
+    this.audio.setBuffer('cymbal:hit', buffer);
+    const voice = this.audio.play('cymbal:hit', { group: GROUP, volume: 0.76, reverbSend: 0.1 });
+    this.audio.deleteBuffers('cymbal:hit');
     if (!voice) return;
     this.voices.push(voice);
     // A cymbal hit again keeps ringing underneath, but only so many layers are audible

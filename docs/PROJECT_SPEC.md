@@ -20,7 +20,7 @@ Valori estetici approvati: `src/scenes/sceneConfig.ts`. Non si toccano durante r
 - [x] **Fase 2 — Materiale "da fabbrica"**: lega, martellatura, tornitura e finitura guidano un `NodeMaterial` con mappe di dettaglio (`src/scenes/cymbal/material.ts`, `hammerBake.ts`, `src/configurator/hammering.ts`, `surface.ts`). Rimandati: finitura dual come preset, velatura colorata, lacca trasparente, iridescenza da diffrazione, area light LTC.
 - [ ] **Fase 3 — UI del configuratore** (in corso): prima versione semplice in `src/ui/ConfiguratorPanel.ts`, con controlli HTML nativi nell'ordine di fabbrica, viste, audio on/off, copia link e reset. Il piatto viene ricentrato nell'area lasciata libera dal pannello (`CymbalScene.setFrameShift`). Mancano: direzione visiva, preset, transizioni di camera, anteprime delle opzioni, testi in italiano.
 - [ ] Fase 4 — Contesto ed extra. Asta modellata in Blender da `scripts/assets/build_stand.py`: filettatura elicoidale M8, farfalla con alette sagomate, feltri, snodo dentato, collari, doppie gambe in lamiera con perni e piedini rigati. `top` e `seat` seguono il foro e il tubo entra in `base`. L'asta resta ferma mentre il piatto oscilla. `mount.ts` combina l'occlusione per vertice con la luce diffusa dello studio (`studioIrradiance`) e i riflessi del cromo. `floor.ts` disegna assi satinate, ombre analitiche di piatto, asta e gambe, riflesso del piatto e giunti sfocati. Mancano: hi-hat a coppia, fori, rivetti, marcature.
-- [x] **Fase 5 — Suono**: tocco o click sul piatto = colpo su campana, arco o bordo, sintetizzato dalla stessa spec (`src/configurator/acoustics.ts`, `src/audio/`). Il colpo o la riattivazione del suono richiedono la sessione `playback` se disponibile e sbloccano Web Audio sul gesto, con un secondo tentativo a `touchend`. La riproduzione attende lo stato `running`; i colpi in ritardo di oltre 700 ms vengono scartati. `pnpm check:strike` verifica anche il segnale sul master dopo il primo tocco e dopo una sospensione. Rimandati: forza del colpo variabile, glissando iniziale, fori, hi-hat chiuso, regolazione del volume. Restano da verificare la resa a orecchio e l'uscita su un iPhone fisico.
+- [x] **Fase 5 — Suono**: sintesi ibrida dal punto di contatto, dalla forza e dalla configurazione. Il colpo o la riattivazione del suono richiedono la sessione `playback` se disponibile e sbloccano Web Audio sul gesto, con un secondo tentativo a `touchend`. La riproduzione attende lo stato `running`; i colpi in ritardo di oltre 700 ms vengono scartati. Rimandati: fori, hi-hat chiuso e regolazione del volume. Restano da verificare la resa a orecchio e l'uscita su un iPhone fisico.
 - [ ] Fase 6 — Hardening e rilascio
 
 ## Idea guida
@@ -50,7 +50,7 @@ src/scenes/
   cymbal/material.ts     NodeMaterial TSL
   cymbal/hammerBake.ts   colpi → mappa di profondità in RenderTarget (quad istanziati, blending MAX)
 src/ui/                  UI HTML di produzione (passi, preset, riepilogo)
-src/audio/               sintesi modale offline (Fase 5)
+src/audio/               sintesi modale e registrazioni elaborate in Worker (Fase 5)
 ```
 
 `CymbalSpec` è l'unica fonte di verità: la UI la modifica, un `Signal` notifica la scena, che rigenera solo ciò che è cambiato (uniform → gratis; martellatura → rebake; forma → nuova geometria).
@@ -154,21 +154,18 @@ Ha sostituito tutte le texture ereditate. Come è realizzato:
 
 ## Fase 5 — Suono
 
-Come è realizzato:
+### Modello e limiti
 
-- `deriveAcoustics(spec, shape)` produce il banco di modi (frequenza, T60, guadagno per zona) e il carattere (brillantezza, sustain, tendenza al wash). I modi sotto ~350 Hz sono attenuati: un disco piccolo rispetto alla lunghezza d'onda irradia poco.
-- `renderStrike` sintetizza il colpo offline in PCM mono, in un Worker; `CymbalVoice` lo riproduce come buffer tramite `AudioManager`. I tre colpi forti sono pre-renderizzati 250 ms dopo ogni modifica.
-- `pnpm check:strike` clicca il piatto in Chrome headless e verifica cosa arriva a Web Audio.
+- `scripts/assets/bake_modes.py` risolve offline un guscio poco profondo di rivoluzione, con foro appoggiato, bordo libero e spostamenti nel piano condensati staticamente. Riferimento: Crash B20 18″ da 1606 g, campana tonda, profilo 0,5. Per ciascuna rastremazione (0, 0,7 e 1) si salvano 19 ordini angolari × 4 rami, frequenze e spostamenti su 17 raggi (`shellModes.json`). Il controllo con 320 anziché 160 elementi radiali verifica la convergenza di cinque ordini al taper 0,7.
+- `deriveAcoustics` interpola frequenze e forme, scala le frequenze secondo geometria e proprietà elastiche, orienta le coppie di modi in base alle impronte del martello. `METALS` contiene stime nominali: la densità determina anche lo spessore a parità di peso. Rami superiori, parziali della campana, smorzamento, finitura, tensioni interne e difetti sono approssimati o esclusi. Le altre geometrie usano leggi di scala rispetto al Crash.
+- `Strike strength` (10–100%) regola intensità e oscillazione; è un parametro di esecuzione locale. Al tocco `CymbalScene` passa raggio e angolo locali. `renderStrike` integra un sottoinsieme dei modi, con variazione iniziale dell'intonazione, trasferimento di energia tra due bande e memoria dell'energia recente. L'oscillazione 3D segue il clock dell'engine.
+- `public/audio/residuals.bin` contiene sette tracce mono filtrate, a 24 kHz, 5 s ciascuna, codifica logaritmica a 8 bit (840.000 byte). Il Worker le combina con i modi in base a punto, forza e configurazione. In assenza della banca resta la sintesi modale. Un colpo in elaborazione, uno in attesa, massimo quattro voci in riproduzione. `pnpm check:strike` verifica il master al primo tocco e dopo una sospensione.
 
-Cliccando il piatto lo si colpisce e lo si sente; il suono cambia con le scelte.
+### Taratura e ascolto
 
-- Sintesi modale: banco di 300–600 modi smorzati, frequenze dai fit misurati (f = c·m^k, k ≈ 1,73 → 1,60) scalate con spessore / raggio².
-- I parametri agiscono come nella realtà: diametro abbassa il tono e allunga il sustain; peso lo alza e dà più definizione; profilo alto è più acuto e secco; la martellatura sdoppia i modi (battimenti); grezzo e sabbiato accorciano il decadimento; i fori lo troncano.
-- Un banco lineare suona come una campana, non come un crash: la cascata di energia verso le alte frequenze va imitata con inviluppi ritardati sui modi alti, glissando iniziale e rumore filtrato tra 3 e 8 kHz, tutti proporzionali alla forza del colpo e inversi allo spessore del bordo.
-- Rendering offline in un Worker a ogni cambio di configurazione (2–3 dinamiche × campana / arco / bordo), poi riproduzione da `AudioBuffer` con `AudioManager`. Nessun vincolo di tempo reale.
-- Feedback visivo: oscillazione smorzata del piatto sull'asta, guidata dal clock dell'engine.
-
-Obiettivo dichiarato: un'anteprima plausibile e coerente con i parametri, non una simulazione fisica fedele.
+- [Crash Cymbal Sounds](https://doi.org/10.17632/9tytvdxd24.1), Boratto, Cury e Goliatt, CC BY 4.0: tre Crash 18″ integri, microfono AKG C414, ambiente 1. Per ogni strumento si sceglie fra le prime dieci riprese quella più vicina al centroide mediano in sei finestre. Sono esemplari diversi: le differenze osservate dipendono anche dalla costruzione e dall'usura. [Big Rusty Drums](https://audizer.com/free-drum-kits/big-rusty/) di Karoryfer Samples, versione Audizer, CC0, fornisce Ride, Ride Bell, China e Crash. [Attribuzioni e modifiche](../public/audio/credits.txt).
+- `pnpm check:audio` confronta il B20 predefinito (raggio 0,97, angolo 0, forza 90%, primo colpo, senza riverbero) con la mediana delle riprese B20 11–15. Centroide di potenza su 20 finestre di Hann contigue da 100 ms, segnali a 24 kHz. Scarto assoluto medio: 205 Hz, contro 1588 Hz del sintetizzatore `fdf513a` ricampionato. È un confronto sulla brillantezza dello stesso strumento usato nella taratura. La generalizzazione ad altri esemplari e il realismo percepito sono da verificare.
+- [Prova A/B](https://cymbals.emmelleppi.me/audio/): quattro secondi della ripresa B20 11 e del modello ibrido che incorpora la ripresa 3, ordine casuale, RMS allineato e dissolvenza finale. Nessuna raccolta di dati.
 
 ## Fase 6 — Hardening e rilascio
 

@@ -43,6 +43,10 @@ async function bootstrap(): Promise<void> {
       onView: (name) => scene.setView(name),
       onLayout: (x, y) => scene.setFrameShift(x, y),
       onToggleMute: () => engine.audio.toggleMute(),
+      strikeVelocity: scene.strikeVelocity,
+      onVelocity: (value) => {
+        scene.strikeVelocity = value;
+      },
     });
     // The look-dev pane sits on the right: keep the two apart
     if (engine.settings.debug) document.body.classList.add('is-debug');
