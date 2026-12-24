@@ -4,11 +4,15 @@ Chrome headless, WebGPU. In alto il confronto con `f307ace`, in basso il bordo e
 
 ![Bronzo prima e dopo, bordo e campana](look-handling.jpg)
 
-## Asta con feltri e dado a farfalla
+## Asta a base piatta
 
-![Mount](mount.jpg)
+A sinistra l'asta precedente, a destra quella a base piatta. Dall'alto: vista intera, farfalla e feltro, supporto sotto la campana e gambe.
+
+![Confronto tra le due aste](stand-comparison.jpg)
 
 ## Iterazioni precedenti
+
+![Mount](mount.jpg)
 
 ![Floor and stand](floor-and-stand.jpg)
 

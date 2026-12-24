@@ -346,7 +346,10 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
     const beside = exp2(max(r.sub(bellR), float(0.0)).div(bellR.mul(0.22)).negate());
     const inside = smoothstep(bellR.mul(0.7), bellR.mul(1.05), r).oneMinus();
     // The felt of the mount sits on the hole and shades a ring of metal around itself
-    const hole = exp2(max(r.sub(FELT_RADIUS), float(0.0)).div(0.006).negate());
+    const gap = max(r.sub(FELT_RADIUS), float(0.0));
+    // Tight contact at the compressed fibres, then the softer shadow of the stack.
+    const hole = exp2(gap.div(0.006).negate());
+    const contactShade = exp2(gap.div(0.0014).negate());
     // The top felt and nut screen the large silk on the left. Approximate their
     // projected silhouette with a soft disc extending away from the contact.
     const shadowUV = p.xz.sub(vec2(0.007, 0.009));
@@ -355,6 +358,7 @@ export function createCymbalMaterial(options: CymbalMaterialOptions): CymbalMate
       .sub(beside.mul(onBell.oneMinus()).mul(isTop).mul(hasBell).mul(0.22))
       .sub(inside.mul(isTop.oneMinus()).mul(hasBell).mul(0.45))
       .mul(hole.mul(0.74).oneMinus())
+      .mul(contactShade.mul(0.48).oneMinus())
       .mul(feltShadow.mul(0.55).oneMinus())
       .toVar();
 

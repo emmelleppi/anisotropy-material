@@ -6,7 +6,7 @@ Configuratore 3D di piatti per batteria in **Vite + TypeScript (strict) + Three.
 
 Stato attuale: un piatto parametrico a dimensioni reali (tipo, diametro, peso, campana, profilo, rastremazione), orbitabile e descritto per intero dalla query string, ad esempio `/?type=china` o `/?type=ride&size=22&weight=heavy`. Lega, martellatura, tornitura e finitura sono procedurali: prova `/?finish=brilliant&hammer=rings`, `/?lathe=none` (grezzo) o `/?cover=bands&lathe=skim&hp=1`. `?view=hero|top|bell|edge|profile|under` sceglie l'inquadratura. Vincoli di stack e piano dei lavori in [`docs/PROJECT_SPEC.md`](docs/PROJECT_SPEC.md).
 
-Viste di dettaglio: [bordo e impronte](https://cymbals.emmelleppi.me/?view=edge), [campana](https://cymbals.emmelleppi.me/?view=bell), [asta completa](https://cymbals.emmelleppi.me/?view=stand). [Confronto visivo](docs/screenshots/look-handling.jpg).
+Viste di dettaglio: [bordo e impronte](https://cymbals.emmelleppi.me/?view=edge), [campana](https://cymbals.emmelleppi.me/?view=bell), [asta a base piatta](https://cymbals.emmelleppi.me/?view=stand). Confronti visivi: [piatto](docs/screenshots/look-handling.jpg) · [asta](docs/screenshots/stand-comparison.jpg).
 
 ## Suono
 
@@ -82,8 +82,8 @@ Apri `http://localhost:3000/?debug&stats` per attivare Tweakpane + OrbitControls
 - `src/scenes/cymbal/geometry.ts` — solido di rivoluzione con spessore, bordo e foro
 - `src/scenes/cymbal/material.ts` — bronzo lavorato in TSL: tornitura da LUT cotta, ossido, riflessi dello studio cotto in Blender
 - `src/scenes/cymbal/hammerBake.ts` — colpi di martello stampati in una mappa di profondità
-- `src/scenes/cymbal/mount.ts` — materiale dell'asta (cromo, metallo fuso, filettatura, nylon, feltro) e posizionamento dei suoi tre pezzi sul foro del piatto
-- `scripts/assets/build_stand.py` — modella l'asta in Blender e scrive `public/models/stand.glb` con occlusione per vertice, con `pnpm bake:stand`
+- `src/scenes/cymbal/mount.ts` — cromo, metallo fuso, filettatura, nylon, feltro e gomma. I feltri si adattano alla campana e i riflessi seguono lega, finitura e oscillazione del piatto.
+- `pnpm bake:stand` — `scripts/assets/build_stand.py` modella l'asta a base piatta in Blender e genera `public/models/stand.glb` con occlusione per vertice e `public/textures/hardware.png` con i dettagli di lavorazione.
 - `src/scenes/cymbal/floor.ts` — pavimento dello studio con ombre analitiche di piatto e treppiede
 - `src/scenes/cymbal/studio.ts` — lettura dello studio cotto (`studio-env.png`) e BRDF d'ambiente, condivise da piatto e asta
 - `scripts/assets/bake_surface_maps.py` — cuoce `lathe.png` (tornitura), `metal-detail.png` (ondulazione e ossidazione) e `wear.png` (graffi, inclusioni e aloni) con `pnpm bake:maps`, via Blender headless

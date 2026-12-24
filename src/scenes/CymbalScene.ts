@@ -36,8 +36,8 @@ import { type CymbalMount, createCymbalMount } from './cymbal/mount';
 import { StrikeMotion } from './cymbal/strikeMotion';
 import { SCENE_CONFIG } from './sceneConfig';
 
-/** Data maps from `pnpm bake:maps`, `pnpm bake:felt` and `pnpm bake:prints`. */
-const SURFACE_MAPS = ['lathe', 'metal-detail', 'felt', 'prints', 'wear'] as const;
+/** Data maps from the offline surface and stand bakes. */
+const SURFACE_MAPS = ['lathe', 'metal-detail', 'felt', 'prints', 'wear', 'hardware'] as const;
 /** Studio rendered and prefiltered by `scripts/assets/bake_studio_env.py` */
 const ENV_MAP = 'studio-env';
 /** Stand modelled by `scripts/assets/build_stand.py`, in `public/models/` */
@@ -154,7 +154,8 @@ export class CymbalScene implements SceneController {
   private createSurfaceMap(id: (typeof SURFACE_MAPS)[number]): THREE.Texture {
     const map = new THREE.Texture(this.engine.assets.get<ImageBitmap>(id));
     map.colorSpace = THREE.NoColorSpace;
-    map.wrapS = map.wrapT = id === 'felt' ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+    map.wrapS = map.wrapT =
+      id === 'felt' || id === 'hardware' ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
     map.minFilter = THREE.LinearMipmapLinearFilter;
     map.magFilter = THREE.LinearFilter;
     map.generateMipmaps = true;
@@ -193,7 +194,7 @@ export class CymbalScene implements SceneController {
       this.standAsset.scene,
       this.shape,
       this.createSurfaceMap('felt'),
-      wearMap
+      this.createSurfaceMap('hardware')
     );
     this.mount.setGain(SCENE_CONFIG.studio.gain);
     this.backend.scene.add(this.mount.group);
@@ -242,7 +243,9 @@ export class CymbalScene implements SceneController {
   }
 
   private applySurface(): void {
-    this.surface?.setSurface(deriveSurface(this.store.spec), this.store.spec.hammerSeed);
+    const surface = deriveSurface(this.store.spec);
+    this.surface?.setSurface(surface, this.store.spec.hammerSeed);
+    this.mount?.setSurface(surface);
     this.surface?.setDimensions(this.shape.radius, this.shape.bellRadius, this.blows.maxDepth);
   }
 
@@ -344,6 +347,7 @@ export class CymbalScene implements SceneController {
       _axis.set(z / angle, 0, -x / angle);
       this.root.quaternion.setFromAxisAngle(_axis, Math.min(angle, 1.6 * SCENE_CONFIG.strike.swayAngle));
     } else this.root.quaternion.identity();
+    this.mount?.setTilt(this.root.quaternion);
   }
 
   private setupCamera(): void {

@@ -35,6 +35,7 @@ try {
       if (message?.strike) {
         window.__underside = message.strike.underside;
         window.__engine = message.strike.engine;
+        window.__zone = message.strike.zone;
       }
       return post.call(this, message, ...args);
     };
@@ -57,6 +58,7 @@ try {
         peak = Math.max(peak, Math.abs(data[i]));
       }
       window.__strikes.push({
+        zone: window.__zone,
         state: this.context.state,
         seconds: this.buffer.duration,
         peak,
@@ -127,11 +129,15 @@ try {
   }
   assert.ok(rim >= 120, `Cymbal not found under the pointer (rim at ${rim}px)`);
 
-  const [bell] = await click(cx + 6, cy + 6);
+  // The hole is about 9 px across its radius, the felt 24 px and the bell
+  // about 70 px. Test the exposed bronze even while the plate is swaying.
+  assert.equal((await click(cx, cy)).length, 0, 'A click through the mounting hole played a sound');
+  const [bell] = await click(cx + rim * 0.15, cy);
   const [bow] = await click(cx + rim * 0.5, cy);
   const [edge] = await click(cx + rim * 0.95, cy);
   for (const [name, strike] of Object.entries({ bell, bow, edge })) {
     assert.ok(strike, `${name}: no sound`);
+    assert.equal(strike.zone, name);
     assert.ok(strike.seconds > 1, `${name}: ${strike.seconds}s long`);
     assert.ok(strike.peak > 0.3 && strike.peak <= 1, `${name}: peak ${strike.peak}`);
   }

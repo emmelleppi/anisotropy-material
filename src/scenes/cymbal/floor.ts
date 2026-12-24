@@ -40,12 +40,12 @@ const KEY_SHADOW_OFFSET = [0.54 / 0.86, 0.68 / 0.86] as const;
 const PENUMBRA = 0.24;
 /**
  * The parts of the stand thick enough to shade the floor, as segments from (x, z, height) to
- * (x, z, height) with a radius: the pole, and each pair of legs taken as one. Sizes as in
+ * (x, z, height) with a radius: the pole and the three low blades. Sizes as in
  * `scripts/assets/build_stand.py`.
  */
 const STAND_SHADOWS: readonly (readonly [readonly number[], readonly number[], number])[] = [
-  [[0, 0, 0.08], [0, 0, FLOOR_DEPTH], 0.011],
-  ...STAND_FEET.map(([x, z]) => [[x / 18, z / 18, 0.354], [x, z, 0.016], 0.014] as const),
+  [[0, 0, 0.026], [0, 0, FLOOR_DEPTH], 0.0095],
+  ...STAND_FEET.map(([x, z]) => [[x / 18, z / 18, 0.026], [x, z, 0.0125], 0.008] as const),
 ];
 
 export interface StudioFloor {
@@ -129,10 +129,16 @@ export function createStudioFloor(envMap: THREE.Texture, cymbalRadius: number): 
       keyLight = keyLight.mul(dark.mul(0.9).oneMinus());
     }
     const shade = keyLight.mul(0.5).add(0.5).mul(covered.mul(1.5).oneMinus());
-    // The rubber feet of the stand darken the boards they stand on
-    let contact: FloatNode = float(1.0);
+    // Contact stays under the socket, steel and rubber, independent of the key.
+    let contact: FloatNode = smoothstep(0.012, 0.056, distance);
     for (const [x, z] of STAND_FEET) {
-      contact = min(contact, smoothstep(0.01, 0.07, length(p.sub(vec2(x, z)))));
+      const reach = Math.hypot(x, z);
+      const along = dot(p, vec2(x / reach, z / reach));
+      const across = dot(p, vec2(-z / reach, x / reach));
+      const shoe = vec2(along.sub(reach), across).abs().sub(vec2(0.0185, 0.006)).max(0);
+      const leg = length(vec2(along.sub(clamp(along, 0, reach)), across));
+      const underLeg = smoothstep(0, 0.022, leg).mul(0.43).add(0.57);
+      contact = min(contact, min(underLeg, smoothstep(0.002, 0.026, length(shoe))));
     }
 
     const diffuse = albedo.mul(studio(up, float(1.2))).mul(shade);

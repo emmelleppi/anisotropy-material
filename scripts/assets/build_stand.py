@@ -7,15 +7,15 @@ Models the cymbal stand and writes it as a GLB with baked ambient occlusion. Det
 public/models/stand.glb    three meshes, no materials, metres, Y up after export, compressed with
                            gltfpack (Meshopt and quantisation; fetched with `pnpm dlx`):
     top    upper felt, washer and wing nut.        Origin: where the felt rests on the cymbal
-    seat   lower felt, cup washer, sleeve, rod,
-           tilter and the tube under it.           Origin: where the felt meets the underside
-    base   tubes, collars and tripod.              Origin: on the floor, under the cymbal
+    seat   lower felt, cup, sleeve and upper tube. Origin: where the felt meets the underside
+    base   lower tube, ferrule and flat legs.      Origin: on the floor, under the cymbal
 Vertex colour (gltfpack drops custom attributes, so the data travels as COLOR_0):
-    r      part / 4: 0 chrome, 1 wool felt, 2 black nylon or rubber, 3 threaded rod, 4 cast metal
+    r      part / 5: 0 chrome, 1 wool felt, 2 nylon, 3 threaded rod, 4 cast metal, 5 rubber
     g      ambient occlusion among the parts themselves, 0 = fully hidden
+    b      compression weight of the two felts at the bell
 
-The web scene slides `top` and `seat` to the mounting hole of the current cymbal; the tube under
-the tilter telescopes into `base`. Sizes are those of common 8 mm hardware.
+The web scene slides `top` and `seat` to the mounting hole of the current cymbal; the upper
+tube slides inside `base`. Sizes are those of common 8 mm hardware.
 """
 
 import math
@@ -26,13 +26,14 @@ import tempfile
 
 import bmesh
 import bpy
+import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT = os.path.join(ROOT, "public", "models", "stand.glb")
 
-CHROME, FELT, NYLON, THREAD, CAST = range(5)
+CHROME, FELT, NYLON, THREAD, CAST, RUBBER = range(6)
 
 # Height of the cymbal above the floor: `FLOOR_DEPTH` in src/scenes/cymbal/studio.ts
 CYMBAL_HEIGHT = 1.1
@@ -40,9 +41,9 @@ CYMBAL_HEIGHT = 1.1
 FOOT_RADIUS = 0.36
 FOOT_ANGLES = (-30, -150, -270)
 FELT_RADIUS = 0.017
-FELT_HEIGHT = 0.012
-AO_REACH = 0.04
-AO_RAYS = 48
+FELT_HEIGHT = 0.0105
+AO_REACH = 0.032
+AO_RAYS = 128
 
 
 # --- Mesh helpers ---------------------------------------------------------------------------
@@ -136,18 +137,6 @@ def rod(name, radius, z0, z1, part, fillet=0.0006, segments=24):
     return solid(name, [(0, z0, 0), (radius, z0, fillet), (radius, z1, fillet), (0, z1, 0)], part, segments)
 
 
-def aim(obj, start, end):
-    """Moves an object modelled along +Z from the origin so that it runs from `start` to `end`."""
-    direction = (Vector(end) - Vector(start)).normalized()
-    obj.matrix_world = Matrix.Translation(start) @ direction.to_track_quat("Z", "Y").to_matrix().to_4x4()
-    return obj
-
-
-def strut(name, start, end, radius, part, segments=12):
-    length = (Vector(end) - Vector(start)).length
-    return aim(rod(name, radius, 0, length, part, radius * 0.5, segments), start, end)
-
-
 def apply_modifier(obj, kind, **settings):
     modifier = obj.modifiers.new(kind.lower(), kind)
     for key, value in settings.items():
@@ -173,15 +162,16 @@ def plate(name, outline, thickness, part, bevel=0.0009, smooth=2):
     return obj
 
 
-def block(name, size, location, part, bevel=0.0015):
+def shoe():
+    """Slip-on rubber foot. Narrow at the mouth, with a broader flat tread."""
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1)
-    obj = new_object(name, bm, part)
-    obj.scale = size
-    obj.location = location
-    bpy.context.view_layer.update()
-    bake_transform(obj)
-    apply_modifier(obj, "BEVEL", width=bevel, segments=3)
+    for v in bm.verts:
+        x, y, z = v.co
+        v.co = (FOOT_RADIUS + x * 0.048, y * (0.022 + x * 0.006 - z * 0.004),
+                (z + 0.5) * (0.025 + x * 0.003))
+    obj = new_object("shoe", bm, RUBBER)
+    apply_modifier(obj, "BEVEL", width=0.005, segments=5)
     return obj
 
 
@@ -226,16 +216,17 @@ def felt(name, z0):
             (0.0052, z1, 0.0008),
         ],
         FELT,
-        segments=96,
+        segments=128,
     )
-    # A die-cut edge with small tufts and a slightly uneven compression under the washer.
+    # Keep the contact edge level; the opposite shoulder bulges around the washer.
     for v in obj.data.vertices:
         x, y, z = v.co
-        a = math.atan2(y, x)
-        edge = max(0, (math.hypot(x, y) - 0.012) / 0.005)
+        a = math.atan2(y, x) + (0.7 if z0 < 0 else 0)
+        edge = max(0, (math.hypot(x, y) - 0.010) / 0.007)
         ripple = math.sin(7*a) + 0.6*math.cos(13*a) + 0.5*math.sin(37*a + z*1200)
-        v.co.xy *= 1 + edge * ripple * 0.006
-        v.co.z += edge * (0.00014 * ripple + 0.00038 * math.sin(3*a))
+        v.co.xy *= 1 + edge * (ripple * 0.008 + math.sin(53*a + 3600*z) * 0.004)
+        bulge = 0.00115 if z0 == 0 else -0.00015
+        v.co.z += edge * (0.00011 * ripple + (bulge + 0.00026 * math.sin(3*a)) * abs(z) / FELT_HEIGHT)
     return obj
 
 
@@ -256,7 +247,7 @@ def cast_ear(name, side):
             z = (low + high + (high - low)*h) / 2
             y = math.copysign(abs(c)**0.5, c) * width * (0.76 + 0.52*h*h)
             y += (x - 3) * h * 0.085 + 0.009 * (x - 10)**2
-            section.append(bm.verts.new((side*x/1000, side*y/1000, z/1000)))
+            section.append(bm.verts.new((side*x*0.00084, side*y*0.00088, z*0.00082)))
         if previous is None:
             bm.faces.new(section)
         else:
@@ -289,27 +280,11 @@ def placed(objects, matrix):
     return objects
 
 
-def collar(name, z, radius, height, bolt_angle):
-    """A clamp around a tube with its wing bolt sticking out sideways."""
-    body = ring(
-        name,
-        [(radius * 0.55, z, 0), (radius, z, 0.0025), (radius, z + height, 0.0025), (radius * 0.55, z + height, 0)],
-        CAST,
-    )
-    lug = block(f"{name}-lug", (0.016, 0.012, height * 0.8), (radius + 0.004, 0, z + height / 2), CAST)
-    stem = strut(f"{name}-stem", (radius, 0, z + height / 2), (radius + 0.02, 0, z + height / 2), 0.003, THREAD)
-    bolt = placed(
-        wing_nut(f"{name}-bolt"),
-        Matrix.Translation((radius + 0.018, 0, z + height / 2)) @ Matrix.Rotation(math.radians(90), 4, "Y"),
-    )
-    lip = rod(f"{name}-lip", radius + 0.001, z + height - 0.006, z + height - 0.003, CHROME)
-    bush = rod(f"{name}-bush", radius * 0.76, z + height - 0.001, z + height + 0.003, NYLON)
-    return placed([body, lip, bush, lug, stem, *bolt], Matrix.Rotation(math.radians(bolt_angle), 4, "Z"))
-
-
 def build_top():
-    washer = ring("top-washer", [(0.0045, 0.012, 0), (0.0095, 0.012, 0.0005), (0.0095, 0.0134, 0.0005), (0.0045, 0.0134, 0)], CHROME)
-    nut = placed(wing_nut("wing-nut"), Matrix.Translation((0, 0, 0.0134)) @ Matrix.Rotation(math.radians(-18), 4, "Z"))
+    z = FELT_HEIGHT
+    washer = ring("top-washer", [(0.0045, z, 0), (0.010, z, 0.00035),
+                  (0.010, z+0.0013, 0.0004), (0.0045, z+0.0013, 0)], CHROME, 48)
+    nut = placed(wing_nut("wing-nut"), Matrix.Translation((0, 0, z+0.0013)) @ Matrix.Rotation(math.radians(-18), 4, "Z"))
     return join("top", [felt("top-felt", 0.0), washer, *nut])
 
 
@@ -338,117 +313,47 @@ def build_seat():
     # Threaded rod up through everything, ending in a chamfered tip above the wing nut
     # M8 x 1.25 helical crest, with a runout just below the chamfer.
     shaft = [(0, -0.030), (0.004, -0.030), (0.004, 0.019)]
-    shaft.extend((0.004, 0.02 + i * 0.00125 / 10) for i in range(97))
-    shaft.extend([(0.0035, 0.0324), (0.0031, 0.0325), (0, 0.0325)])
+    shaft.extend((0.004, 0.02 + i * 0.00125 / 10) for i in range(73))
+    shaft.extend([(0.0035, 0.0294), (0.0031, 0.0295), (0, 0.0295)])
     screw = lathe("thread", shaft, THREAD, 40)
     for v in screw.data.vertices:
         x, y, height = v.co
-        if 0.0195 < height < 0.032:
+        if 0.0195 < height < 0.029:
             phase = (height / 0.00125 - math.atan2(y, x) / math.tau) % 1
             cut = min(1, max(0, (0.43 - abs(phase - 0.5)) * 2.9))
             v.co.xy *= 1 - 0.16 * cut
     parts.append(screw)
-    # Seat nut under the cup, then the plain rod down into the tilter
-    parts.append(solid("seat-nut", [(0, z - 0.0042, 0), (0.0078, z - 0.0042, 0.001), (0.0078, z - 0.0125, 0.001), (0, z - 0.0125, 0)], CAST, 6))
-    parts.append(rod("rod", 0.0044, -0.086, -0.024, CHROME))
-
-    # Tilter: a toothed drum between two cheeks, clamped by a wing bolt
-    drum_z = -0.094
-    drum = rod("drum", 0.0135, -0.011, 0.011, CAST, 0.0015, 40)
-    parts.extend(placed([drum], Matrix.Translation((0, 0, drum_z)) @ Matrix.Rotation(math.radians(90), 4, "Y")))
-    parts.append(solid("drum-boss", [(0, drum_z, 0), (0.0095, drum_z + 0.004, 0), (0.0072, drum_z + 0.021, 0.002), (0, drum_z + 0.021, 0)], CAST, 32))
-    for side in (-1, 1):
-        cheek = rod(f"cheek-{side}", 0.0152, 0, 0.0055, CAST, 0.0012, 40)
-        parts.extend(placed([cheek], Matrix.Translation((side * 0.011 + (0 if side > 0 else -0.0055), 0, drum_z)) @ Matrix.Rotation(math.radians(90), 4, "Y")))
-        parts.append(block(f"arm-{side}", (0.0045, 0.02, 0.03), (side * 0.01375, 0, drum_z - 0.018), CAST))
-    # The teeth that lock the angle, showing between the cheeks
-    teeth = 26
-    outline = []
-    for k in range(teeth):
-        for share, radius in ((0.0, 0.0146), (0.22, 0.0166), (0.5, 0.0166), (0.72, 0.0146)):
-            angle = 2 * math.pi * (k + share) / teeth
-            outline.append((math.cos(angle) * radius, drum_z + math.sin(angle) * radius))
-    gear = plate("gear", outline, 0.0105, CAST, bevel=0.0003, smooth=1)
-    parts.extend(placed([gear], Matrix.Rotation(math.radians(90), 4, "Z")))
-    parts.append(strut("tilter-stem", (0.016, 0, drum_z), (0.036, 0, drum_z), 0.003, THREAD))
-    parts.extend(placed(wing_nut("tilter-bolt"), Matrix.Translation((0.033, 0, drum_z)) @ Matrix.Rotation(math.radians(90), 4, "Y") @ Matrix.Rotation(math.radians(35), 4, "Z")))
-    parts.append(
-        solid(
-            "yoke",
-            [(0, drum_z - 0.026, 0), (0.0165, drum_z - 0.026, 0.002), (0.0165, drum_z - 0.04, 0.004), (0.0105, drum_z - 0.05, 0.002), (0, drum_z - 0.05, 0)],
-            CAST,
-        )
-    )
-    # Upper tube: telescopes into the base, so it is long enough for any bell height
-    parts.append(rod("upper-tube", 0.008, -0.46, drum_z - 0.048, CHROME, 0.0008, 28))
-    return join("seat", placed(parts, Matrix.Rotation(math.radians(-32), 4, "Z")))
-
-
-def strap(name, start, end, side, width, thickness):
-    """Stamped flat stock, with rolled edges running the length of the brace."""
-    axis = (end - start).normalized()
-    obj = block(name, (thickness, width, (end - start).length + width * 0.6), (0, 0, 0), CHROME, 0.00075)
-    normal = axis.cross(side).normalized()
-    obj.matrix_world = Matrix.Translation((start + end) / 2) @ Matrix((normal.cross(axis), normal, axis)).transposed().to_4x4()
-    return obj
+    # Fixed, radiused neck under the cup. Allow the full range of bell heights
+    # inside the ferrule without exposing the end of the half-inch tube.
+    parts.append(solid("neck", [(0, -0.038, 0), (0.0078, -0.038, 0.0007),
+                       (0.0078, -0.034, 0.001), (0.0065, -0.027, 0.004),
+                       (0.009, -0.017, 0.003), (0.009, z-0.0042, 0.0007),
+                       (0, z-0.0042, 0)], CAST, 40))
+    parts.append(rod("upper-tube", 0.00635, -0.61, -0.036, CHROME, segments=36))
+    return join("seat", parts)
 
 
 def build_base():
     parts = [
-        rod("middle-tube", 0.0098, 0.50, 0.80, CHROME, 0.0008, 28),
-        rod("lower-tube", 0.0127, 0.09, 0.545, CHROME, 0.0008, 32),
-        solid("end-cap", [(0, 0.074, 0), (0.0120, 0.074, 0.004), (0.0138, 0.092, 0.001), (0, 0.092, 0)], NYLON),
+        lathe("lower-tube", [(0, 0.052), (0.009525, 0.052), (0.009525, 0.061),
+              (0.009525, 0.595), (0.009525, 0.61), (0, 0.61)], CHROME, 36),
+        ring("ferrule", [(0.007, 0.600, 0), (0.012, 0.600, 0.0013),
+              (0.012, 0.615, 0.001), (0.0116, 0.6156, 0.00018),
+              (0.012, 0.6162, 0.00018), (0.012, 0.619, 0.0014),
+              (0.008, 0.625, 0.001), (0.007, 0.625, 0)], CAST),
+        rod("bushing", 0.00765, 0.623, 0.6265, NYLON),
+        solid("socket", [(0, 0.006, 0), (0.022, 0.006, 0.003),
+              (0.022, 0.040, 0.004), (0.013, 0.050, 0.004),
+              (0.013, 0.058, 0.0015), (0, 0.058, 0)], CAST, 40),
     ]
-    parts.extend(collar("lock-top", 0.795, 0.0148, 0.03, 200))
-    parts.extend(collar("lock-middle", 0.54, 0.0178, 0.034, 110))
-    # Hub the legs hinge on, and the sliding collar that carries the braces
-    parts.append(ring("hub", [(0.0125, 0.335, 0), (0.021, 0.335, 0.003), (0.021, 0.372, 0.003), (0.0125, 0.372, 0)], CAST))
-    parts.append(ring("slider", [(0.0125, 0.125, 0), (0.019, 0.125, 0.003), (0.019, 0.155, 0.003), (0.0125, 0.155, 0)], CAST))
-
+    # Three single steel blades set on edge. The taller shoulder carries the
+    # load into the socket. The last 20 mm disappear into a moulded rubber shoe.
+    blade = [(0.013, 0.011), (0.038, 0.011), (0.31, 0.005), (FOOT_RADIUS, 0.005),
+             (FOOT_RADIUS, 0.020), (0.31, 0.020), (0.085, 0.027),
+             (0.052, 0.030), (0.031, 0.041), (0.013, 0.041)]
     for degrees in FOOT_ANGLES:
-        angle = math.radians(degrees)
-        out = Vector((math.cos(angle), math.sin(angle), 0))
-        side = Vector((-out.y, out.x, 0))
-        hinge = out * 0.020 + Vector((0, 0, 0.354))
-        foot = out * FOOT_RADIUS + Vector((0, 0, 0.016))
-        knee = hinge.lerp(foot, 0.56)
-        pivot = out * 0.022 + Vector((0, 0, 0.14))
-        # Flared legs close around a single flat spreader and pinch into a rubber boot.
-        for sign in (-1, 1):
-            offset = side * sign
-            start = hinge + offset * 0.008
-            shoulder = hinge.lerp(foot, 0.13) + offset * 0.019
-            ankle = hinge.lerp(foot, 0.80) + offset * 0.019
-            parts.append(strap("shoulder", start, shoulder, side, 0.015, 0.003))
-            parts.append(strap("leg", shoulder, ankle, side, 0.015, 0.003))
-            parts.append(strap("ankle", ankle, foot + offset * 0.004, side, 0.015, 0.003))
-        parts.append(strap("brace", pivot, knee, side, 0.013, 0.003))
-        for pin, at in (("hinge-pin", hinge), ("knee-pin", knee), ("pivot-pin", pivot)):
-            reach = 0.021 if at == knee else 0.011
-            parts.append(strut(pin, at - side * reach, at + side * reach, 0.003, CAST))
-            for sign in (-1, 1):
-                p = at + side * sign * reach
-                parts.append(strut("rivet", p - side * 0.0016, p + side * 0.0016, 0.005, CHROME, 20))
-        # Rubber foot: a wedge with a flat sole, pushed over the ends of both legs
-        along = (foot - hinge).normalized()
-        sole = solid(
-            "foot",
-            [(0, -0.012, 0), (0.019, -0.012, 0.004), (0.021, 0.006, 0.003),
-             *[(0.021 - i * 0.001 - inset, 0.009 + i * 0.009 + dz, 0.0006)
-               for i in range(4) for dz, inset in ((0, 0), (0.001, 0.002), (0.003, 0.002), (0.004, 0))],
-             (0.017, 0.05, 0.002), (0, 0.05, 0)],
-            NYLON,
-            segments=32,
-        )
-        sole.scale = (1.0, 0.72, 1.0)
-        bpy.context.view_layer.update()
-        bake_transform(sole)
-        # Rest the lowest point of the inclined boot on the studio floor.
-        height = -min(((-along).cross(side) * v.co.y - along * v.co.z).z for v in sole.data.vertices)
-        matrix = Matrix.Translation(out * FOOT_RADIUS + Vector((0, 0, height)))
-        matrix @= Matrix((side, (-along).cross(side), -along)).transposed().to_4x4()
-        sole.matrix_world = matrix
-        parts.append(sole)
+        leg = plate("blade", blade, 0.005, CHROME, bevel=0.0011, smooth=1)
+        parts.extend(placed([leg, shoe()], Matrix.Rotation(math.radians(degrees), 4, "Z")))
     return join("base", parts)
 
 
@@ -497,11 +402,40 @@ def bake_occlusion(objects, occluders):
         part = [0.0] * len(mesh.vertices)
         mesh.attributes["_PART"].data.foreach_get("value", part)
         packed = mesh.color_attributes.new("data", "FLOAT_COLOR", "POINT")
-        packed.data.foreach_set("color", [c for p, a in zip(part, values) for c in (p / 4, a, 0.0, 1.0)])
+        colours = []
+        for v, p, a in zip(mesh.vertices, part, values):
+            contact = max(0, 1 - abs(v.co.z) / FELT_HEIGHT) if p == FELT else 0
+            colours.extend((p / 5, a, contact, 1.0))
+        packed.data.foreach_set("color", colours)
         mesh.color_attributes.active_color = packed
         mesh.color_attributes.render_color_index = mesh.color_attributes.find("data")
     for obj in occluders:
         bpy.data.objects.remove(obj)
+
+
+def bake_finish():
+    """Seamless 24 mm swatch: drawn lines, polishing variation and fine cast grain."""
+    rng = np.random.default_rng(621)
+    n = 256
+    x, y = np.meshgrid(np.fft.fftfreq(n), np.fft.fftfreq(n))
+
+    def grain(sx, sy):
+        signal = np.fft.fft2(rng.standard_normal((n, n)))
+        filtered = np.fft.ifft2(signal * np.exp(-((sx * x)**2 + (sy * y)**2))).real
+        return (filtered - filtered.mean()) / filtered.std()
+
+    drawn = grain(3, 92) + 0.38 * grain(5, 28)
+    slope = np.roll(drawn, 1, axis=1) - drawn
+    polish = grain(29, 46) + 0.32 * grain(9, 10)
+    tile = np.stack((slope / slope.std(), polish, grain(2, 2)), axis=-1)
+    rgba = np.ones((n, n, 4), dtype=np.float32)
+    rgba[:, :, :3] = np.round(np.clip(0.5 + 0.16 * tile, 0, 1) * 31) / 31
+    image = bpy.data.images.new("hardware", width=n, height=n, alpha=False)
+    image.colorspace_settings.name = "Non-Color"
+    image.pixels.foreach_set(rgba.ravel())
+    image.filepath_raw = os.path.join(ROOT, "public", "textures", "hardware.png")
+    image.file_format = "PNG"
+    image.save()
 
 
 # --- Preview ----------------------------------------------------------------------------------
@@ -526,6 +460,7 @@ def preview(path, objects):
         material("nylon", (0.02, 0.02, 0.02), 0, 0.45),
         material("thread", (0.7, 0.7, 0.72), 1, 0.35),
         material("cast", (0.6, 0.6, 0.62), 1, 0.3),
+        material("rubber", (0.025, 0.025, 0.025), 0, 0.8),
     ]
     for obj in objects:
         mesh = obj.data
@@ -558,9 +493,9 @@ def preview(path, objects):
     scene.render.resolution_y = 900
     shots = {
         "top": ((0.11, -0.2, CYMBAL_HEIGHT + 0.11), (0, 0, CYMBAL_HEIGHT + 0.005), 60),
-        "tilter": ((0.2, -0.3, CYMBAL_HEIGHT - 0.02), (0, 0, CYMBAL_HEIGHT - 0.085), 60),
-        "locks": ((0.5, -0.75, 0.95), (0, 0, 0.66), 50),
-        "tripod": ((1.0, -1.5, 0.75), (0, 0, 0.3), 40),
+        "seat": ((0.1, -0.17, CYMBAL_HEIGHT - 0.09), (0, 0, CYMBAL_HEIGHT - 0.02), 60),
+        "ferrule": ((0.14, -0.2, 0.70), (0, 0, 0.61), 60),
+        "base": ((0.65, -0.85, 0.49), (0, 0, 0.04), 45),
     }
     stem, extension = os.path.splitext(path)
     for name, (position, target, lens) in shots.items():
@@ -574,6 +509,7 @@ def preview(path, objects):
 # --- Main -------------------------------------------------------------------------------------
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
+bake_finish()
 top, seat, base = build_top(), build_seat(), build_base()
 
 # Assemble around a stand-in for the cymbal, so the felts know they are pressed against something
@@ -606,7 +542,7 @@ bpy.ops.export_scene.gltf(
     export_yup=True,
 )
 subprocess.run(
-    ["pnpm", "dlx", "gltfpack@0.24.0", "-i", raw, "-o", OUT, "-cc", "-kn", "-vp", "16", "-vn", "8", "-vc", "8"],
+    ["pnpm", "dlx", "gltfpack@0.24.0", "-i", raw, "-o", OUT, "-cc", "-kn", "-vp", "16", "-vn", "12", "-vc", "8"],
     check=True,
     cwd=ROOT,
 )
